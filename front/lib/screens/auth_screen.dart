@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -80,22 +81,22 @@ class _AuthScreenState extends State<AuthScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F7),
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF2D3748)),
+          icon: const Icon(Icons.arrow_back, color: AppColors.ink900),
           onPressed: () => Navigator.pop(context),
         ),
         title: ShaderMask(
           shaderCallback: (bounds) => const LinearGradient(
-            colors: [Color(0xFF6B73FF), Color(0xFF9F7AEA)],
+            colors: [AppColors.gradientStart, AppColors.gradientEnd],
           ).createShader(bounds),
           child: const Text(
             'SignTalk',
             style: TextStyle(
-              fontSize: 20,
+              fontSize: AppTextSize.titleSm,
               fontWeight: FontWeight.bold,
               color: Colors.white,
             ),
@@ -151,7 +152,7 @@ class _AuthScreenState extends State<AuthScreen>
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             gradient: const LinearGradient(
-              colors: [Color(0xFF6B73FF), Color(0xFF9F7AEA)],
+              colors: [AppColors.gradientStart, AppColors.gradientEnd],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -162,15 +163,15 @@ class _AuthScreenState extends State<AuthScreen>
         const Text(
           '환영합니다! 👋',
           style: TextStyle(
-            fontSize: 24,
+            fontSize: AppTextSize.title,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF2D3748),
+            color: AppColors.ink900,
           ),
         ),
         const SizedBox(height: 8),
         const Text(
           'SignTalk과 함께 한국 수어를 배워보세요',
-          style: TextStyle(fontSize: 16, color: Color(0xFF718096)),
+          style: TextStyle(fontSize: AppTextSize.body, color: AppColors.ink500),
         ),
       ],
     );
@@ -179,7 +180,7 @@ class _AuthScreenState extends State<AuthScreen>
   Widget _buildTabBar() {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.bg,
         borderRadius: BorderRadius.circular(12),
       ),
       child: TabBar(
@@ -187,11 +188,11 @@ class _AuthScreenState extends State<AuthScreen>
         indicator: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
           gradient: const LinearGradient(
-            colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+            colors: [AppColors.gradientStart, AppColors.gradientEnd],
           ),
         ),
         labelColor: Colors.white,
-        unselectedLabelColor: const Color(0xFF718096),
+        unselectedLabelColor: AppColors.ink500,
         labelStyle: const TextStyle(fontWeight: FontWeight.w600),
         tabs: const [
           Tab(text: '로그인'),
@@ -207,18 +208,18 @@ class _AuthScreenState extends State<AuthScreen>
       padding: const EdgeInsets.all(16),
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Colors.red.shade50,
+        color: AppColors.errorBg,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.red.shade200),
+        border: Border.all(color: AppColors.errorFg),
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline, color: Colors.red.shade600, size: 20),
+          Icon(Icons.error_outline, color: AppColors.errorFg, size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: TextStyle(color: Colors.red.shade700, fontSize: 14),
+              style: TextStyle(color: AppColors.errorFg, fontSize: AppTextSize.bodySm),
             ),
           ),
         ],
@@ -283,7 +284,7 @@ class _AuthScreenState extends State<AuthScreen>
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text('닉네임에는 특수문자를 사용할 수 없습니다'),
-                  backgroundColor: Colors.red,
+                  backgroundColor: AppColors.errorFg,
                   duration: Duration(seconds: 2),
                 ),
               );
@@ -320,7 +321,7 @@ class _AuthScreenState extends State<AuthScreen>
             alignment: Alignment.centerLeft,
             child: Text(
               '비밀번호 규칙: 5자 이상, 영문/숫자/특수문자 포함',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+              style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
             ),
           ),
         ),
@@ -354,11 +355,11 @@ class _AuthScreenState extends State<AuthScreen>
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Icon(Icons.error, color: Colors.red, size: 16),
+                  const Icon(Icons.error, color: AppColors.errorFg, size: 16),
                   const SizedBox(width: 4),
                   const Text(
                     '비밀번호를 다시 입력해주세요',
-                    style: TextStyle(color: Colors.red, fontSize: 12),
+                    style: TextStyle(color: AppColors.errorFg, fontSize: AppTextSize.caption),
                   ),
                 ],
               ),
@@ -404,22 +405,22 @@ class _AuthScreenState extends State<AuthScreen>
       decoration: InputDecoration(
         labelText: label,
         hintText: hintText,
-        prefixIcon: Icon(icon, color: const Color(0xFF6B73FF)),
+        prefixIcon: Icon(icon, color: AppColors.primary600),
         suffixIcon: suffixIcon,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          borderSide: const BorderSide(color: AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF6B73FF), width: 2),
+          borderSide: const BorderSide(color: AppColors.primary600, width: 2),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+          borderSide: const BorderSide(color: AppColors.border),
         ),
         filled: true,
-        fillColor: const Color(0xFFF8FAFC),
+        fillColor: AppColors.bg,
       ),
     );
   }
@@ -464,7 +465,7 @@ class _AuthScreenState extends State<AuthScreen>
                   ? null
                   : _checkUsernameAvailability,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF9F7AEA),
+                backgroundColor: AppColors.primary600,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -483,7 +484,7 @@ class _AuthScreenState extends State<AuthScreen>
                         valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                       ),
                     )
-                  : const Text('중복확인', style: TextStyle(fontSize: 12)),
+                  : const Text('중복확인', style: TextStyle(fontSize: AppTextSize.caption)),
             ),
           ],
         ),
@@ -493,15 +494,15 @@ class _AuthScreenState extends State<AuthScreen>
             children: [
               Icon(
                 _isUsernameAvailable! ? Icons.check_circle : Icons.error,
-                color: _isUsernameAvailable! ? Colors.green : Colors.red,
+                color: _isUsernameAvailable! ? AppColors.successFg : AppColors.errorFg,
                 size: 16,
               ),
               const SizedBox(width: 4),
               Text(
                 _isUsernameAvailable! ? '사용 가능한 아이디입니다' : '이미 사용 중인 아이디입니다',
                 style: TextStyle(
-                  color: _isUsernameAvailable! ? Colors.green : Colors.red,
-                  fontSize: 12,
+                  color: _isUsernameAvailable! ? AppColors.successFg : AppColors.errorFg,
+                  fontSize: AppTextSize.caption,
                 ),
               ),
             ],
@@ -540,7 +541,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('아이디를 입력해주세요'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -550,7 +551,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('아이디는 5자 이상이어야 합니다'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -560,7 +561,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('아이디는 20자 이하여야 합니다'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -588,7 +589,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('중복 확인 중 오류가 발생했습니다'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
     }
@@ -614,7 +615,7 @@ class _AuthScreenState extends State<AuthScreen>
         child: Ink(
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF6B73FF), Color(0xFF9F7AEA)],
+              colors: [AppColors.gradientStart, AppColors.gradientEnd],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -634,7 +635,7 @@ class _AuthScreenState extends State<AuthScreen>
                 : Text(
                     text,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: AppTextSize.body,
                       fontWeight: FontWeight.w600,
                       color: Colors.white,
                     ),
@@ -651,7 +652,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('아이디를 입력해주세요'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -660,7 +661,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('비밀번호를 입력해주세요'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -684,7 +685,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('로그인되었습니다! 🎉'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppColors.successFg,
           duration: Duration(seconds: 2),
         ),
       );
@@ -700,7 +701,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('모든 필드를 입력해주세요'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -711,7 +712,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('닉네임에는 특수문자를 사용할 수 없습니다'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -721,7 +722,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('아이디는 5자 이상이어야 합니다'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -731,7 +732,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('아이디 중복 확인을 해주세요'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -740,7 +741,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('비밀번호는 5자 이상이어야 합니다'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -750,7 +751,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('비밀번호가 일치하지 않습니다'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -776,7 +777,7 @@ class _AuthScreenState extends State<AuthScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('회원가입이 완료되었습니다! 🎉'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppColors.successFg,
           duration: Duration(seconds: 2),
         ),
       );
