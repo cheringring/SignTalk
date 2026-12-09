@@ -17,6 +17,7 @@ import 'screens/splash_screen.dart';
 import 'screens/my_page_screen.dart';
 import 'services/recognition_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/widgets.dart';
 
 void main() {
   runApp(const SignTalkApp());
@@ -1594,58 +1595,31 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       ),
       child: Row(
         children: [
-          // Logo
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  gradient: const LinearGradient(
-                    colors: [AppColors.gradientStart, AppColors.gradientEnd],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-                child: const Icon(
-                  Icons.sign_language,
-                  color: Colors.white,
-                  size: 24,
-                ),
+          // Logo (누르면 홈으로)
+          Semantics(
+            button: true,
+            label: 'SignTalk 홈',
+            child: InkWell(
+              borderRadius: AppRadius.buttonAll,
+              onTap: () {
+                // 홈으로 리디렉션 (모든 상태 초기화)
+                setState(() {
+                  isLearningMode = true;
+                  isQuizStarted = false;
+                  showQuizResult = false;
+                  selectedQuizType = '';
+                  currentQuestionIndex = 0;
+                  correctAnswers = 0;
+                  totalTimeSpent = 0;
+                  isReviewMode = false;
+                  reviewLevelStep = null;
+                });
+              },
+              child: const Padding(
+                padding: EdgeInsets.all(AppSpacing.x1),
+                child: BrandLogo(markSize: 36),
               ),
-              const SizedBox(width: 12),
-              GestureDetector(
-                onTap: () {
-                  // 홈으로 리디렉션 (모든 상태 초기화)
-                  setState(() {
-                    isLearningMode = true;
-                    isQuizStarted = false;
-                    showQuizResult = false;
-                    selectedQuizType = '';
-                    currentQuestionIndex = 0;
-                    correctAnswers = 0;
-                    totalTimeSpent = 0;
-                    isReviewMode = false;
-                    reviewLevelStep = null;
-                  });
-                },
-                child: ShaderMask(
-                  shaderCallback: (bounds) => const LinearGradient(
-                    colors: [AppColors.gradientStart, AppColors.gradientEnd],
-                  ).createShader(bounds),
-                  child: Text(
-                    'SignTalk',
-                    style: TextStyle(
-                      fontSize: AppTextSize.title,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
 
           const Spacer(),
@@ -4303,9 +4277,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          RichText(
+          // Text.rich는 RichText와 달리 테마 글꼴(Pretendard)을 상속한다.
+          const Text.rich(
             textAlign: TextAlign.center,
-            text: const TextSpan(
+            TextSpan(
               style: TextStyle(
                 fontSize: AppTextSize.bodySm,
                 color: AppColors.ink500,

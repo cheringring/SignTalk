@@ -1,22 +1,23 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../providers/auth_provider.dart';
+
 import '../main.dart';
+import '../providers/auth_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/widgets.dart';
 
 class AuthScreen extends StatefulWidget {
-  final bool isLogin;  // true: 로그인, false: 회원가입
-  
+  final bool isLogin; // true: 로그인, false: 회원가입
+
   const AuthScreen({super.key, this.isLogin = true});
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends State<AuthScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _AuthScreenState extends State<AuthScreen> {
+  /// 0: 로그인, 1: 회원가입
+  late int _tabIndex = widget.isLogin ? 0 : 1;
 
   // 로그인 폼 컨트롤러
   final _loginUsernameController = TextEditingController();
@@ -47,19 +48,11 @@ class _AuthScreenState extends State<AuthScreen>
   // 비밀번호 확인 상태
   bool _showPasswordMismatch = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      length: 2, 
-      vsync: this,
-      initialIndex: widget.isLogin ? 0 : 1,  // 로그인/회원가입 초기 탭 설정
-    );
-  }
+  // 닉네임 입력 오류(입력 중 즉시 표시)
+  bool _showNicknameError = false;
 
   @override
   void dispose() {
-    _tabController.dispose();
     _loginUsernameController.dispose();
     _loginPasswordController.dispose();
     _registerNicknameController.dispose();
@@ -67,7 +60,6 @@ class _AuthScreenState extends State<AuthScreen>
     _registerPasswordController.dispose();
     _registerConfirmPasswordController.dispose();
 
-    // Focus nodes dispose
     _loginUsernameFocus.dispose();
     _loginPasswordFocus.dispose();
     _registerNicknameFocus.dispose();
@@ -78,184 +70,184 @@ class _AuthScreenState extends State<AuthScreen>
     super.dispose();
   }
 
+  // ───────────────────────── 레이아웃 ─────────────────────────
+
   @override
   Widget build(BuildContext context) {
+    final expanded = AppBreakpoints.of(context) == WindowSize.expanded;
+
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.ink900),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: ShaderMask(
-          shaderCallback: (bounds) => const LinearGradient(
-            colors: [AppColors.gradientStart, AppColors.gradientEnd],
-          ).createShader(bounds),
-          child: const Text(
-            'SignTalk',
-            style: TextStyle(
-              fontSize: AppTextSize.titleSm,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
-        centerTitle: true,
-      ),
+      backgroundColor: AppColors.surface,
       body: Consumer<AuthProvider>(
         builder: (context, authProvider, child) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              children: [
-                // 헤더
-                _buildHeader(),
-
-                const SizedBox(height: 32),
-
-                // 탭 바
-                _buildTabBar(),
-
-                const SizedBox(height: 24),
-
-                // 에러 메시지
-                if (authProvider.errorMessage != null)
-                  _buildErrorMessage(authProvider.errorMessage!),
-
-                // 탭 뷰
-                SizedBox(
-                  height: 500,
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildLoginForm(authProvider),
-                      _buildRegisterForm(authProvider),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          final form = _buildFormColumn(authProvider, showLogo: !expanded);
+          if (!expanded) {
+            return SafeArea(child: form);
+          }
+          return Row(
+            children: [
+              const Expanded(flex: 5, child: _BrandPanel()),
+              Expanded(flex: 6, child: SafeArea(child: form)),
+            ],
           );
         },
       ),
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildFormColumn(AuthProvider authProvider, {required bool showLogo}) {
+    final textTheme = Theme.of(context).textTheme;
+    final isLogin = _tabIndex == 0;
+    final horizontal = AppSpacing.screenHorizontal(context);
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: 80,
-          height: 80,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
-              colors: [AppColors.gradientStart, AppColors.gradientEnd],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+        // 상단 바: 뒤로 가기
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x2,
+            vertical: AppSpacing.x2,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              tooltip: '뒤로',
+              icon: const Icon(Icons.arrow_back_rounded),
+              color: AppColors.ink900,
+              onPressed: () => Navigator.maybePop(context),
             ),
           ),
-          child: const Icon(Icons.sign_language, color: Colors.white, size: 40),
         ),
-        const SizedBox(height: 16),
-        const Text(
-          '환영합니다! 👋',
-          style: TextStyle(
-            fontSize: AppTextSize.title,
-            fontWeight: FontWeight.bold,
-            color: AppColors.ink900,
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, viewport) => SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                horizontal,
+                AppSpacing.x2,
+                horizontal,
+                AppSpacing.x10,
+              ),
+              // 넓은 화면에서는 폼을 세로 가운데에, 모바일에서는 위에 둔다.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: showLogo
+                      ? 0
+                      : (viewport.maxHeight -
+                                AppSpacing.x2 -
+                                AppSpacing.x10 -
+                                64)
+                            .clamp(0.0, double.infinity),
+                ),
+                child: Align(
+                  alignment: showLogo ? Alignment.topCenter : Alignment.center,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (showLogo) ...[
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: BrandLogo(markSize: 32),
+                          ),
+                          const SizedBox(height: AppSpacing.x8),
+                        ],
+                        Text(
+                          isLogin ? '다시 만나서 반가워요' : 'SignTalk 시작하기',
+                          style: textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.x2),
+                        Text(
+                          isLogin
+                              ? '로그인하면 학습 진도와 퀴즈 기록이 저장돼요.'
+                              : '계정을 만들고 한국 수어 지문자를 배워 보세요.',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: AppColors.ink500,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.x8),
+                        SegmentedTabs(
+                          labels: const ['로그인', '회원가입'],
+                          selectedIndex: _tabIndex,
+                          onChanged: (i) {
+                            if (i == _tabIndex) return;
+                            authProvider.clearError();
+                            setState(() => _tabIndex = i);
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.x6),
+                        if (authProvider.errorMessage != null) ...[
+                          StatusBanner(
+                            status: AppStatus.error,
+                            message: _friendlyError(authProvider.errorMessage!),
+                          ),
+                          const SizedBox(height: AppSpacing.x5),
+                        ],
+                        AnimatedSwitcher(
+                          duration: AppMotion.of(context, AppMotion.normal),
+                          child: KeyedSubtree(
+                            key: ValueKey(_tabIndex),
+                            child: isLogin
+                                ? _buildLoginForm(authProvider)
+                                : _buildRegisterForm(authProvider),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'SignTalk과 함께 한국 수어를 배워보세요',
-          style: TextStyle(fontSize: AppTextSize.body, color: AppColors.ink500),
         ),
       ],
     );
   }
 
-  Widget _buildTabBar() {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.bg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: TabBar(
-        controller: _tabController,
-        indicator: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          gradient: const LinearGradient(
-            colors: [AppColors.gradientStart, AppColors.gradientEnd],
-          ),
-        ),
-        labelColor: Colors.white,
-        unselectedLabelColor: AppColors.ink500,
-        labelStyle: const TextStyle(fontWeight: FontWeight.w600),
-        tabs: const [
-          Tab(text: '로그인'),
-          Tab(text: '회원가입'),
-        ],
-      ),
-    );
+  /// 서비스가 주는 개발용 오류 문구를 사용자 문구로 바꾼다.
+  String _friendlyError(String raw) {
+    if (raw.contains('서버 주소 연결 실패') ||
+        raw.contains('네트워크') ||
+        raw.contains('SocketException') ||
+        raw.contains('TimeoutException')) {
+      return '서버에 연결할 수 없어요. 인터넷 연결을 확인하거나 잠시 후 다시 시도해 주세요.';
+    }
+    // "…중 오류가 발생했습니다: Exception: …" 형태면 앞부분만 보여 준다.
+    final cut = raw.indexOf(': Exception');
+    return cut > 0 ? raw.substring(0, cut) : raw;
   }
 
-  Widget _buildErrorMessage(String message) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: AppColors.errorBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.errorFg),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline, color: AppColors.errorFg, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: AppColors.errorFg, fontSize: AppTextSize.bodySm),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  // ───────────────────────── 폼 ─────────────────────────
 
   Widget _buildLoginForm(AuthProvider authProvider) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildTextField(
           controller: _loginUsernameController,
           label: '아이디',
-          icon: Icons.person_outline,
+          hintText: '아이디를 입력해 주세요',
           focusNode: _loginUsernameFocus,
           nextFocusNode: _loginPasswordFocus,
+          autofillHints: const [AutofillHints.username],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.x5),
         _buildTextField(
           controller: _loginPasswordController,
           label: '비밀번호',
-          icon: Icons.lock_outline,
+          hintText: '비밀번호를 입력해 주세요',
           focusNode: _loginPasswordFocus,
           obscureText: _obscureLoginPassword,
-          suffixIcon: IconButton(
-            icon: Icon(
-              _obscureLoginPassword ? Icons.visibility : Icons.visibility_off,
-            ),
-            onPressed: () {
-              setState(() {
-                _obscureLoginPassword = !_obscureLoginPassword;
-              });
-            },
+          autofillHints: const [AutofillHints.password],
+          onSubmitted: () => _handleLogin(authProvider),
+          suffixIcon: _visibilityToggle(
+            obscured: _obscureLoginPassword,
+            onToggle: () =>
+                setState(() => _obscureLoginPassword = !_obscureLoginPassword),
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: AppSpacing.x8),
         _buildSubmitButton(
           text: '로그인',
           isLoading: authProvider.isLoading,
@@ -267,106 +259,59 @@ class _AuthScreenState extends State<AuthScreen>
 
   Widget _buildRegisterForm(AuthProvider authProvider) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 아이디 필드
         _buildUsernameFieldWithCheck(),
-        const SizedBox(height: 16),
-        // 닉네임 필드
+        const SizedBox(height: AppSpacing.x5),
         _buildTextField(
           controller: _registerNicknameController,
           label: '닉네임',
-          icon: Icons.person_outline,
+          hintText: '한글, 영문, 숫자만 사용할 수 있어요',
           focusNode: _registerNicknameFocus,
           nextFocusNode: _registerPasswordFocus,
-          hintText: '한글, 영문, 숫자만 사용 가능',
+          errorText: _showNicknameError ? '닉네임에는 특수문자를 쓸 수 없어요' : null,
           onChanged: (value) {
-            if (value.isNotEmpty && !_validateNickname(value)) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('닉네임에는 특수문자를 사용할 수 없습니다'),
-                  backgroundColor: AppColors.errorFg,
-                  duration: Duration(seconds: 2),
-                ),
-              );
+            final invalid = value.isNotEmpty && !_validateNickname(value);
+            if (invalid != _showNicknameError) {
+              setState(() => _showNicknameError = invalid);
             }
           },
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.x5),
         _buildTextField(
           controller: _registerPasswordController,
           label: '비밀번호',
-          icon: Icons.lock_outline,
+          hintText: '5자 이상, 영문·숫자·특수문자 포함',
           focusNode: _registerPasswordFocus,
           nextFocusNode: _registerConfirmPasswordFocus,
           obscureText: _obscureRegisterPassword,
-          onChanged: (value) {
-            _checkPasswordMatch();
-          },
-          suffixIcon: IconButton(
-            icon: Icon(
-              _obscureRegisterPassword
-                  ? Icons.visibility
-                  : Icons.visibility_off,
-            ),
-            onPressed: () {
-              setState(() {
-                _obscureRegisterPassword = !_obscureRegisterPassword;
-              });
-            },
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.only(left: 12, top: 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '비밀번호 규칙: 5자 이상, 영문/숫자/특수문자 포함',
-              style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
+          autofillHints: const [AutofillHints.newPassword],
+          onChanged: (_) => _checkPasswordMatch(),
+          suffixIcon: _visibilityToggle(
+            obscured: _obscureRegisterPassword,
+            onToggle: () => setState(
+              () => _obscureRegisterPassword = !_obscureRegisterPassword,
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildTextField(
-              controller: _registerConfirmPasswordController,
-              label: '비밀번호 확인',
-              icon: Icons.lock_outline,
-              focusNode: _registerConfirmPasswordFocus,
-              obscureText: _obscureConfirmPassword,
-              onChanged: (value) {
-                _checkPasswordMatch();
-              },
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _obscureConfirmPassword
-                      ? Icons.visibility
-                      : Icons.visibility_off,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _obscureConfirmPassword = !_obscureConfirmPassword;
-                  });
-                },
-              ),
+        const SizedBox(height: AppSpacing.x5),
+        _buildTextField(
+          controller: _registerConfirmPasswordController,
+          label: '비밀번호 확인',
+          hintText: '비밀번호를 한 번 더 입력해 주세요',
+          focusNode: _registerConfirmPasswordFocus,
+          obscureText: _obscureConfirmPassword,
+          errorText: _showPasswordMismatch ? '비밀번호가 일치하지 않아요' : null,
+          onChanged: (_) => _checkPasswordMatch(),
+          onSubmitted: () => _handleRegister(authProvider),
+          suffixIcon: _visibilityToggle(
+            obscured: _obscureConfirmPassword,
+            onToggle: () => setState(
+              () => _obscureConfirmPassword = !_obscureConfirmPassword,
             ),
-            if (_showPasswordMismatch) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.error, color: AppColors.errorFg, size: 16),
-                  const SizedBox(width: 4),
-                  const Text(
-                    '비밀번호를 다시 입력해주세요',
-                    style: TextStyle(color: AppColors.errorFg, fontSize: AppTextSize.caption),
-                  ),
-                ],
-              ),
-            ],
-          ],
+          ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: AppSpacing.x8),
         _buildSubmitButton(
           text: '회원가입',
           isLoading: authProvider.isLoading,
@@ -376,141 +321,149 @@ class _AuthScreenState extends State<AuthScreen>
     );
   }
 
+  Widget _visibilityToggle({
+    required bool obscured,
+    required VoidCallback onToggle,
+  }) {
+    return IconButton(
+      tooltip: obscured ? '비밀번호 보기' : '비밀번호 숨기기',
+      icon: Icon(
+        obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+      ),
+      onPressed: onToggle,
+    );
+  }
+
+  /// 라벨을 입력창 위에 두는 입력 필드. 테두리·색은 테마를 따른다.
   Widget _buildTextField({
     required TextEditingController controller,
     required String label,
-    required IconData icon,
     bool obscureText = false,
     Widget? suffixIcon,
     FocusNode? focusNode,
     FocusNode? nextFocusNode,
     Function(String)? onChanged,
+    VoidCallback? onSubmitted,
     String? hintText,
+    String? errorText,
+    String? helperText,
+    Color? helperColor,
     TextInputType? keyboardType,
+    Iterable<String>? autofillHints,
   }) {
-    return TextField(
-      controller: controller,
-      focusNode: focusNode,
-      obscureText: obscureText,
-      keyboardType: keyboardType ?? TextInputType.text,
-      textInputAction: nextFocusNode != null
-          ? TextInputAction.next
-          : TextInputAction.done,
-      onChanged: onChanged,
-      onSubmitted: (_) {
-        if (nextFocusNode != null) {
-          FocusScope.of(context).requestFocus(nextFocusNode);
-        }
-      },
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hintText,
-        prefixIcon: Icon(icon, color: AppColors.primary600),
-        suffixIcon: suffixIcon,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: textTheme.labelLarge),
+        const SizedBox(height: AppSpacing.x2),
+        TextField(
+          controller: controller,
+          focusNode: focusNode,
+          obscureText: obscureText,
+          keyboardType: keyboardType ?? TextInputType.text,
+          autofillHints: autofillHints,
+          textInputAction: nextFocusNode != null
+              ? TextInputAction.next
+              : TextInputAction.done,
+          onChanged: onChanged,
+          onSubmitted: (_) {
+            if (nextFocusNode != null) {
+              FocusScope.of(context).requestFocus(nextFocusNode);
+            } else {
+              onSubmitted?.call();
+            }
+          },
+          decoration: InputDecoration(
+            hintText: hintText,
+            errorText: errorText,
+            helperText: helperText,
+            helperStyle: helperColor == null
+                ? null
+                : textTheme.bodySmall?.copyWith(
+                    color: helperColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+            suffixIcon: suffixIcon,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.x4,
+              vertical: AppSpacing.x4,
+            ),
+          ),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.primary600, width: 2),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        filled: true,
-        fillColor: AppColors.bg,
-      ),
+      ],
     );
-  }
-
-  String _getHintText(String label) {
-    switch (label) {
-      case '아이디':
-        return 'user123 (5-20자, 소문자/숫자)';
-      case '비밀번호':
-      case '비밀번호 확인':
-        return '5자 이상 입력';
-      default:
-        return '';
-    }
   }
 
   // 아이디 중복 체크가 포함된 사용자명 필드
   Widget _buildUsernameFieldWithCheck() {
-    return Column(
+    final available = _isUsernameAvailable;
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _buildTextField(
-                controller: _registerUsernameController,
-                label: '아이디',
-                icon: Icons.person_outline,
-                focusNode: _registerUsernameFocus,
-                nextFocusNode: _registerNicknameFocus,
-                onChanged: (value) {
-                  // 아이디가 변경되면 중복 체크 상태 초기화
-                  setState(() {
-                    _isUsernameAvailable = null;
-                  });
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            ElevatedButton(
-              onPressed: _isCheckingUsername
-                  ? null
-                  : _checkUsernameAvailability,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary600,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: _isCheckingUsername
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    )
-                  : const Text('중복확인', style: TextStyle(fontSize: AppTextSize.caption)),
-            ),
-          ],
-        ),
-        if (_isUsernameAvailable != null) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(
-                _isUsernameAvailable! ? Icons.check_circle : Icons.error,
-                color: _isUsernameAvailable! ? AppColors.successFg : AppColors.errorFg,
-                size: 16,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                _isUsernameAvailable! ? '사용 가능한 아이디입니다' : '이미 사용 중인 아이디입니다',
-                style: TextStyle(
-                  color: _isUsernameAvailable! ? AppColors.successFg : AppColors.errorFg,
-                  fontSize: AppTextSize.caption,
-                ),
-              ),
-            ],
+        Expanded(
+          child: _buildTextField(
+            controller: _registerUsernameController,
+            label: '아이디',
+            hintText: '5–20자 영문 소문자·숫자',
+            focusNode: _registerUsernameFocus,
+            nextFocusNode: _registerNicknameFocus,
+            autofillHints: const [AutofillHints.newUsername],
+            errorText: available == false ? '이미 사용 중인 아이디예요' : null,
+            helperText: available == true ? '✓ 사용할 수 있는 아이디예요' : null,
+            helperColor: available == true ? AppColors.successFg : null,
+            onChanged: (value) {
+              // 아이디가 변경되면 중복 체크 상태 초기화
+              if (_isUsernameAvailable != null) {
+                setState(() => _isUsernameAvailable = null);
+              }
+            },
           ),
-        ],
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        Padding(
+          // 라벨 높이만큼 내려 입력창과 위치를 맞춘다.
+          padding: const EdgeInsets.only(top: 28),
+          child: OutlinedButton(
+            onPressed: _isCheckingUsername ? null : _checkUsernameAvailability,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(88, AppSizes.buttonPrimary),
+            ),
+            child: _isCheckingUsername
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('중복확인'),
+          ),
+        ),
       ],
     );
   }
+
+  Widget _buildSubmitButton({
+    required String text,
+    required bool isLoading,
+    required VoidCallback onPressed,
+  }) {
+    return FilledButton(
+      onPressed: isLoading ? null : onPressed,
+      style: FilledButton.styleFrom(
+        textStyle: Theme.of(context).textTheme.titleMedium,
+      ),
+      child: isLoading
+          ? const SizedBox.square(
+              dimension: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: AppColors.ink500,
+              ),
+            )
+          : Text(text),
+    );
+  }
+
+  // ───────────────────────── 로직(기존 그대로) ─────────────────────────
 
   // 비밀번호 일치 확인 메서드
   void _checkPasswordMatch() {
@@ -527,9 +480,7 @@ class _AuthScreenState extends State<AuthScreen>
   // 닉네임 특수문자 검증 메서드
   bool _validateNickname(String nickname) {
     // 한글, 영문, 숫자, 공백만 허용 (유니코드 범위 사용)
-    final RegExp validPattern = RegExp(
-      r'^[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AFa-zA-Z0-9\s]+$',
-    );
+    final RegExp validPattern = RegExp(r'^[ᄀ-ᇿ㄰-㆏가-힯a-zA-Z0-9\s]+$');
     return validPattern.hasMatch(nickname);
   }
 
@@ -538,32 +489,15 @@ class _AuthScreenState extends State<AuthScreen>
     final username = _registerUsernameController.text.trim();
 
     if (username.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('아이디를 입력해주세요'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '아이디를 입력해 주세요');
       return;
     }
-
     if (username.length < 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('아이디는 5자 이상이어야 합니다'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '아이디는 5자 이상이어야 해요');
       return;
     }
-
     if (username.length > 20) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('아이디는 20자 이하여야 합니다'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '아이디는 20자 이하여야 해요');
       return;
     }
 
@@ -576,94 +510,28 @@ class _AuthScreenState extends State<AuthScreen>
       final isAvailable = await authProvider.checkUsernameAvailability(
         username,
       );
-
+      if (!mounted) return;
       setState(() {
         _isUsernameAvailable = isAvailable;
         _isCheckingUsername = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isCheckingUsername = false;
       });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('중복 확인 중 오류가 발생했습니다'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '중복 확인을 하지 못했어요. 잠시 후 다시 시도해 주세요');
     }
-  }
-
-  Widget _buildSubmitButton({
-    required String text,
-    required bool isLoading,
-    required VoidCallback onPressed,
-  }) {
-    return SizedBox(
-      width: double.infinity,
-      height: 50,
-      child: ElevatedButton(
-        onPressed: isLoading ? null : onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.gradientStart, AppColors.gradientEnd],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Container(
-            alignment: Alignment.center,
-            child: isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                    ),
-                  )
-                : Text(
-                    text,
-                    style: const TextStyle(
-                      fontSize: AppTextSize.body,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-          ),
-        ),
-      ),
-    );
   }
 
   void _handleLogin(AuthProvider authProvider) async {
     // 간단한 유효성 검사
     if (_loginUsernameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('아이디를 입력해주세요'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '아이디를 입력해 주세요');
       return;
     }
     if (_loginPasswordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('비밀번호를 입력해주세요'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '비밀번호를 입력해 주세요');
       return;
     }
 
@@ -674,20 +542,11 @@ class _AuthScreenState extends State<AuthScreen>
     );
 
     if (success && mounted) {
+      AppFeedback.success(context, '로그인했어요');
       // 로그인 성공 시 홈 화면으로 이동
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (context) => const SignTalkHomePage(),
-        ),
-        (route) => false,  // 모든 이전 화면 제거
-      );
-      
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('로그인되었습니다! 🎉'),
-          backgroundColor: AppColors.successFg,
-          duration: Duration(seconds: 2),
-        ),
+        MaterialPageRoute(builder: (context) => const SignTalkHomePage()),
+        (route) => false, // 모든 이전 화면 제거
       );
     }
   }
@@ -698,62 +557,32 @@ class _AuthScreenState extends State<AuthScreen>
         _registerUsernameController.text.trim().isEmpty ||
         _registerPasswordController.text.isEmpty ||
         _registerConfirmPasswordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('모든 필드를 입력해주세요'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '모든 항목을 입력해 주세요');
       return;
     }
 
     // 닉네임 특수문자 검증
     if (!_validateNickname(_registerNicknameController.text.trim())) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('닉네임에는 특수문자를 사용할 수 없습니다'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '닉네임에는 특수문자를 쓸 수 없어요');
       return;
     }
 
     if (_registerUsernameController.text.trim().length < 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('아이디는 5자 이상이어야 합니다'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '아이디는 5자 이상이어야 해요');
       return;
     }
     // 아이디 중복 체크 확인
     if (_isUsernameAvailable != true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('아이디 중복 확인을 해주세요'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.warn(context, '아이디 중복 확인을 해 주세요');
       return;
     }
     if (_registerPasswordController.text.length < 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('비밀번호는 5자 이상이어야 합니다'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '비밀번호는 5자 이상이어야 해요');
       return;
     }
     if (_registerPasswordController.text !=
         _registerConfirmPasswordController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('비밀번호가 일치하지 않습니다'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      AppFeedback.error(context, '비밀번호가 일치하지 않아요');
       return;
     }
 
@@ -766,21 +595,119 @@ class _AuthScreenState extends State<AuthScreen>
     );
 
     if (success && mounted) {
+      AppFeedback.success(context, '회원가입을 마쳤어요');
       // 회원가입 성공 시 홈 화면으로 이동
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (context) => const SignTalkHomePage(),
-        ),
-        (route) => false,  // 모든 이전 화면 제거
-      );
-      
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('회원가입이 완료되었습니다! 🎉'),
-          backgroundColor: AppColors.successFg,
-          duration: Duration(seconds: 2),
-        ),
+        MaterialPageRoute(builder: (context) => const SignTalkHomePage()),
+        (route) => false, // 모든 이전 화면 제거
       );
     }
+  }
+}
+
+/// 넓은 화면(≥840) 왼쪽의 브랜드 패널.
+class _BrandPanel extends StatelessWidget {
+  const _BrandPanel();
+
+  static const _features = [
+    (Icons.back_hand_outlined, '지문자 40자', '자음·모음·쌍자음까지 5단계로 배워요'),
+    (Icons.videocam_outlined, '실시간 손 모양 인식', '카메라 앞에서 바로 정확도를 확인해요'),
+    (Icons.quiz_outlined, '퀴즈 4종', '낱말부터 고급까지 실력을 점검해요'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final muted = Colors.white.withValues(alpha: 0.72);
+
+    return ColoredBox(
+      color: AppColors.ink900,
+      child: Stack(
+        children: [
+          // 오른쪽 아래의 은은한 동심원 장식.
+          const Positioned(right: -180, bottom: -180, child: BrandRings()),
+          SafeArea(
+            child: LayoutBuilder(
+              // 창이 낮으면 스크롤, 높으면 위·아래로 벌려 배치한다.
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.x10 + AppSpacing.x2),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 2 * 48).clamp(
+                      0,
+                      double.infinity,
+                    ),
+                  ),
+                  child: IntrinsicHeight(child: _content(textTheme, muted)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _content(TextTheme textTheme, Color muted) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const BrandLogo(markSize: 36, inverse: true),
+        const Spacer(),
+        Text(
+          '손으로 전하는 말,\n오늘부터 배워요',
+          style: textTheme.headlineLarge?.copyWith(
+            color: Colors.white,
+            fontSize: 36,
+            height: 1.3,
+            letterSpacing: -0.8,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.x4),
+        Text(
+          '한국 수어 지문자를 카메라로 연습하고\n바로 피드백을 받아 보세요.',
+          style: textTheme.bodyLarge?.copyWith(color: muted),
+        ),
+        const SizedBox(height: AppSpacing.x10),
+        for (final (icon, title, body) in _features) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: AppRadius.buttonAll,
+                ),
+                child: Icon(icon, color: AppColors.accent500, size: 22),
+              ),
+              const SizedBox(width: AppSpacing.x4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: textTheme.titleSmall?.copyWith(
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      body,
+                      style: textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.x5),
+        ],
+        const Spacer(),
+        Text('© SignTalk', style: textTheme.labelSmall?.copyWith(color: muted)),
+      ],
+    );
   }
 }

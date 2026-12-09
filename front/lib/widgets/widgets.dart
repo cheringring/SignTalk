@@ -4,6 +4,8 @@ library;
 export 'app_card.dart';
 export 'app_feedback.dart';
 export 'app_status.dart';
+export 'brand_mark.dart';
+export 'brand_scaffold.dart';
 export 'camera_frame.dart';
 export 'jamo_chip.dart';
 export 'level_tile.dart';
