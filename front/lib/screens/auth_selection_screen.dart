@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../theme/app_theme.dart';
 import 'auth_screen.dart';
 
 class AuthSelectionScreen extends StatelessWidget {
@@ -13,7 +13,7 @@ class AuthSelectionScreen extends StatelessWidget {
         height: double.infinity,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+            colors: [AppColors.gradientStart, AppColors.gradientEnd],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -32,7 +32,7 @@ class AuthSelectionScreen extends StatelessWidget {
                     width: 60,
                     height: 60,
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
@@ -44,8 +44,8 @@ class AuthSelectionScreen extends StatelessWidget {
                   const SizedBox(width: 16),
                   Text(
                     'SignTalk',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 48,
+                    style: TextStyle(
+                      fontSize: AppTextSize.display,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                       letterSpacing: -1,
@@ -59,9 +59,9 @@ class AuthSelectionScreen extends StatelessWidget {
               // 설명 텍스트
               Text(
                 '수어 학습을 시작하려면\n로그인이 필요합니다',
-                style: GoogleFonts.notoSans(
-                  fontSize: 18,
-                  color: Colors.white.withOpacity(0.9),
+                style: TextStyle(
+                  fontSize: AppTextSize.titleSm,
+                  color: Colors.white.withValues(alpha: 0.9),
                   fontWeight: FontWeight.w500,
                   height: 1.5,
                 ),
@@ -87,7 +87,7 @@ class AuthSelectionScreen extends StatelessWidget {
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF4299E1),
+                      foregroundColor: AppColors.primary600,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
@@ -95,10 +95,10 @@ class AuthSelectionScreen extends StatelessWidget {
                     ),
                     child: Text(
                       '로그인',
-                      style: GoogleFonts.notoSans(
-                        fontSize: 18,
+                      style: TextStyle(
+                        fontSize: AppTextSize.titleSm,
                         fontWeight: FontWeight.bold,
-                        color: const Color(0xFF4299E1),
+                        color: AppColors.primary600,
                       ),
                     ),
                   ),
@@ -132,8 +132,8 @@ class AuthSelectionScreen extends StatelessWidget {
                     ),
                     child: Text(
                       '회원가입',
-                      style: GoogleFonts.notoSans(
-                        fontSize: 18,
+                      style: TextStyle(
+                        fontSize: AppTextSize.titleSm,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
