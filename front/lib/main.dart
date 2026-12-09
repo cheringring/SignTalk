@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 import 'package:http/http.dart' as http;
-import 'package:google_fonts/google_fonts.dart';
 import 'package:mjpeg_view/mjpeg_view.dart';
 import 'package:camera/camera.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -1126,7 +1125,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 Text('레벨 $currentReviewLevel 복습을 완료했습니다!'),
               ],
             ),
-            backgroundColor: const Color(0xFF10B981),
+            backgroundColor: AppColors.successFg,
             duration: const Duration(seconds: 3),
           ),
         );
@@ -1137,7 +1136,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('정답! 다음은 $nextCharacter 입니다.'),
-          backgroundColor: const Color(0xFF10B981),
+          backgroundColor: AppColors.successFg,
           duration: const Duration(seconds: 1),
         ),
       );
@@ -1279,7 +1278,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             content: Text(
               '✅ 정답! "$completedCharacter" 학습 완료. 다음: $nextCharacter',
             ),
-            backgroundColor: Colors.green,
+            backgroundColor: AppColors.successFg,
             duration: const Duration(seconds: 2),
           ),
         );
@@ -1423,7 +1422,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F7),
+      backgroundColor: AppColors.bg,
       body: Column(
         children: [
           // Header
@@ -1479,7 +1478,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text("퀴즈를 중단했습니다"),
-                                    backgroundColor: Colors.red,
+                                    backgroundColor: AppColors.errorFg,
                                     duration: Duration(seconds: 2),
                                   ),
                                 );
@@ -1490,15 +1489,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                                 ),
                                 margin: const EdgeInsets.only(right: 8),
                                 decoration: BoxDecoration(
-                                  color: Colors.red,
+                                  color: AppColors.errorFg,
                                   borderRadius: BorderRadius.circular(8),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.1),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
+                                  boxShadow: AppShadows.card,
                                 ),
                                 child: const Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1513,7 +1506,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                                       "퀴즈 중단",
                                       style: TextStyle(
                                         color: Colors.white,
-                                        fontSize: 14,
+                                        fontSize: AppTextSize.bodySm,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -1532,15 +1525,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                                 ),
                                 margin: const EdgeInsets.only(left: 8),
                                 decoration: BoxDecoration(
-                                  color: Colors.orange,
+                                  color: AppColors.warningFg,
                                   borderRadius: BorderRadius.circular(8),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.1),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
+                                  boxShadow: AppShadows.card,
                                 ),
                                 child: const Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1555,7 +1542,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                                       "스킵",
                                       style: TextStyle(
                                         color: Colors.white,
-                                        fontSize: 14,
+                                        fontSize: AppTextSize.bodySm,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -1603,13 +1590,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: const BoxDecoration(
         color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x0F000000),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
+        boxShadow: AppShadows.card,
       ),
       child: Row(
         children: [
@@ -1622,7 +1603,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
                   gradient: const LinearGradient(
-                    colors: [Color(0xFF6B73FF), Color(0xFF9F7AEA)],
+                    colors: [AppColors.gradientStart, AppColors.gradientEnd],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -1651,12 +1632,12 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 },
                 child: ShaderMask(
                   shaderCallback: (bounds) => const LinearGradient(
-                    colors: [Color(0xFF6B73FF), Color(0xFF9F7AEA)],
+                    colors: [AppColors.gradientStart, AppColors.gradientEnd],
                   ).createShader(bounds),
                   child: Text(
                     'SignTalk',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 24,
+                    style: TextStyle(
+                      fontSize: AppTextSize.title,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
                       letterSpacing: -0.5,
@@ -1688,7 +1669,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text('로그아웃되었습니다'),
-                    backgroundColor: Colors.orange,
+                    backgroundColor: AppColors.warningFg,
                   ),
                 );
               } else if (value == 'mypage') {
@@ -1707,7 +1688,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     const Icon(
                       Icons.person,
                       size: 18,
-                      color: Color(0xFF4299E1),
+                      color: AppColors.primary600,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -1715,7 +1696,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                           authProvider.user!.username,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF2D3748),
+                        color: AppColors.ink900,
                       ),
                     ),
                   ],
@@ -1729,7 +1710,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     Icon(
                       Icons.account_circle,
                       size: 18,
-                      color: Color(0xFF4299E1),
+                      color: AppColors.primary600,
                     ),
                     SizedBox(width: 8),
                     Text('마이페이지'),
@@ -1740,7 +1721,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 value: 'logout',
                 child: Row(
                   children: [
-                    Icon(Icons.logout, size: 18, color: Color(0xFFE53E3E)),
+                    Icon(Icons.logout, size: 18, color: AppColors.errorFg),
                     SizedBox(width: 8),
                     Text('로그아웃'),
                   ],
@@ -1751,7 +1732,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF6B73FF), Color(0xFF9F7AEA)],
+                  colors: [AppColors.gradientStart, AppColors.gradientEnd],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -1767,7 +1748,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                         authProvider.user?.username ??
                         'Unknown',
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: AppTextSize.bodySm,
                       fontWeight: FontWeight.w600,
                       color: Colors.white,
                     ),
@@ -1802,7 +1783,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             child: Ink(
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF6B73FF), Color(0xFF9F7AEA)],
+                  colors: [AppColors.gradientStart, AppColors.gradientEnd],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -1819,7 +1800,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     Text(
                       '로그인',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: AppTextSize.bodySm,
                         fontWeight: FontWeight.w600,
                         color: Colors.white,
                       ),
@@ -1837,7 +1818,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   Widget _buildModeSelector() {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.bg,
         borderRadius: BorderRadius.circular(12),
       ),
       padding: const EdgeInsets.all(4),
@@ -1877,7 +1858,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 decoration: BoxDecoration(
                   gradient: isLearningMode
                       ? const LinearGradient(
-                          colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+                          colors: [AppColors.gradientStart, AppColors.gradientEnd],
                         )
                       : null,
                   color: isLearningMode ? null : Colors.transparent,
@@ -1890,7 +1871,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       Icons.school,
                       color: isLearningMode
                           ? Colors.white
-                          : const Color(0xFF718096),
+                          : AppColors.ink500,
                       size: 18,
                     ),
                     const SizedBox(width: 6),
@@ -1899,9 +1880,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       style: TextStyle(
                         color: isLearningMode
                             ? Colors.white
-                            : const Color(0xFF718096),
+                            : AppColors.ink500,
                         fontWeight: FontWeight.w600,
-                        fontSize: 14,
+                        fontSize: AppTextSize.bodySm,
                       ),
                     ),
                   ],
@@ -1922,7 +1903,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 decoration: BoxDecoration(
                   gradient: !isLearningMode
                       ? const LinearGradient(
-                          colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+                          colors: [AppColors.gradientStart, AppColors.gradientEnd],
                         )
                       : null,
                   color: !isLearningMode ? null : Colors.transparent,
@@ -1935,7 +1916,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       Icons.quiz,
                       color: !isLearningMode
                           ? Colors.white
-                          : const Color(0xFF718096),
+                          : AppColors.ink500,
                       size: 18,
                     ),
                     const SizedBox(width: 6),
@@ -1944,9 +1925,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       style: TextStyle(
                         color: !isLearningMode
                             ? Colors.white
-                            : const Color(0xFF718096),
+                            : AppColors.ink500,
                         fontWeight: FontWeight.w600,
-                        fontSize: 14,
+                        fontSize: AppTextSize.bodySm,
                       ),
                     ),
                   ],
@@ -1964,9 +1945,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       width: double.infinity,
       height: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFFF0F0F0),
+        color: AppColors.bg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+        border: Border.all(color: AppColors.border, width: 1),
       ),
       child: isCameraOn
           ? (useDeviceCamera
@@ -1980,18 +1961,18 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   Widget _buildDeviceCameraStream() {
     if (!_isCameraInitialized || _cameraController == null) {
       return Container(
-        color: const Color(0xFFF0F0F0),
+        color: AppColors.bg,
         child: const Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF9F7AEA)),
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary600),
               ),
               SizedBox(height: 16),
               Text(
                 '디바이스 카메라 초기화 중...',
-                style: TextStyle(color: Color(0xFF6B7280), fontSize: 14),
+                style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.bodySm),
               ),
             ],
           ),
@@ -2017,7 +1998,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.7),
+                color: AppColors.cameraScrim,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -2027,14 +2008,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     width: 8,
                     height: 8,
                     decoration: const BoxDecoration(
-                      color: Colors.green,
+                      color: AppColors.successFg,
                       shape: BoxShape.circle,
                     ),
                   ),
                   const SizedBox(width: 6),
                   const Text(
                     '디바이스 카메라',
-                    style: TextStyle(color: Colors.white, fontSize: 12),
+                    style: TextStyle(color: Colors.white, fontSize: AppTextSize.caption),
                   ),
                 ],
               ),
@@ -2049,18 +2030,18 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     // 작동하는 URL이 없으면 로딩 표시
     if (workingStreamUrl.isEmpty) {
       return Container(
-        color: const Color(0xFFF0F0F0),
+        color: AppColors.bg,
         child: const Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF9F7AEA)),
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary600),
               ),
               SizedBox(height: 16),
               Text(
                 '서버 연결 중...',
-                style: TextStyle(color: Color(0xFF6B7280), fontSize: 14),
+                style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.bodySm),
               ),
             ],
           ),
@@ -2090,14 +2071,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.blue, width: 2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.3),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  border: Border.all(color: AppColors.primary600, width: 2),
+                  boxShadow: AppShadows.card,
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
@@ -2108,10 +2083,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     height: double.infinity,
                     errorBuilder: (context, error, stackTrace) {
                       return Container(
-                        color: Colors.grey[200],
+                        color: AppColors.border,
                         child: const Icon(
                           Icons.image_not_supported,
-                          color: Colors.grey,
+                          color: AppColors.ink500,
                           size: 20,
                         ),
                       );
@@ -2134,14 +2109,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black54,
+                    color: AppColors.cameraScrim,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Text(
                     'KSL',
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 12,
+                      fontSize: AppTextSize.caption,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -2153,7 +2128,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: Colors.black54,
+                      color: AppColors.cameraScrim,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: const Icon(
@@ -2178,15 +2153,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 if (isLearningMode && getCurrentLearningCharacter() != '완료')
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.orange,
+                      color: AppColors.warningFg,
                       borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.2),
-                          blurRadius: 4,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                      boxShadow: AppShadows.card,
                     ),
                     child: Material(
                       color: Colors.transparent,
@@ -2213,7 +2182,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                                 '스킵',
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 14,
+                                  fontSize: AppTextSize.bodySm,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -2238,17 +2207,17 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         const Icon(
           Icons.camera_alt_outlined,
           size: 48,
-          color: Color(0xFF9CA3AF),
+          color: AppColors.ink500,
         ),
         const SizedBox(height: 12),
         const Text(
           '카메라가 꺼져있습니다',
-          style: TextStyle(fontSize: 14, color: Color(0xFF6B7280)),
+          style: TextStyle(fontSize: AppTextSize.bodySm, color: AppColors.ink500),
         ),
         const SizedBox(height: 8),
         Text(
           '${currentLanguage.toUpperCase()} 수어 인식 모드',
-          style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+          style: const TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
         ),
         const SizedBox(height: 20),
         // 카메라 켜기 버튼
@@ -2257,10 +2226,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           icon: const Icon(Icons.camera_alt, color: Colors.white, size: 18),
           label: Text(
             isCameraOn ? '카메라 끄기' : '카메라 켜기',
-            style: const TextStyle(color: Colors.white, fontSize: 14),
+            style: const TextStyle(color: Colors.white, fontSize: AppTextSize.bodySm),
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1F2937),
+            backgroundColor: AppColors.ink900,
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
@@ -2680,7 +2649,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             content: Text(
               '✅ ${expectedChar} 정답! 다음: ${expectedSequence[currentSequenceStep]}',
             ),
-            backgroundColor: const Color(0xFF10B981),
+            backgroundColor: AppColors.successFg,
             duration: const Duration(seconds: 1),
           ),
         );
@@ -2730,13 +2699,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 4,
-            offset: Offset(0, 2),
-          ),
-        ],
+        boxShadow: AppShadows.card,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2746,16 +2709,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               const Text(
                 '현재 인식 결과',
                 style: TextStyle(
-                  fontSize: 18,
+                  fontSize: AppTextSize.titleSm,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF2D3748),
+                  color: AppColors.ink900,
                 ),
               ),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF7FAFC),
+                  color: AppColors.bg,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
@@ -2763,8 +2726,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       ? '${recognitionString.length}개'
                       : '0개',
                   style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF718096),
+                    fontSize: AppTextSize.caption,
+                    color: AppColors.ink500,
                   ),
                 ),
               ),
@@ -2775,9 +2738,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             width: double.infinity,
             height: 120,
             decoration: BoxDecoration(
-              color: const Color(0xFFFAFAFA),
+              color: AppColors.bg,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppColors.border),
             ),
             child: isLearningMode
                 ? _buildLearningModeRecognition()
@@ -2808,7 +2771,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+                        colors: [AppColors.gradientStart, AppColors.gradientEnd],
                       ),
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -2817,7 +2780,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                         Text(
                           currentRecognition,
                           style: const TextStyle(
-                            fontSize: 24,
+                            fontSize: AppTextSize.title,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),
@@ -2825,7 +2788,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                         const SizedBox(height: 2),
                         const Text(
                           'KSL 인식',
-                          style: TextStyle(fontSize: 10, color: Colors.white70),
+                          style: TextStyle(fontSize: AppTextSize.caption, color: Colors.white),
                         ),
                       ],
                     ),
@@ -2834,12 +2797,12 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   const Icon(
                     Icons.timeline,
                     size: 24,
-                    color: Color(0xFFCBD5E0),
+                    color: AppColors.ink500,
                   ),
                   const SizedBox(height: 4),
                   const Text(
                     '인식 중...',
-                    style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12),
+                    style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.caption),
                   ),
                 ],
               ],
@@ -2851,7 +2814,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           width: 1,
           height: double.infinity,
           margin: const EdgeInsets.symmetric(vertical: 8),
-          color: const Color(0xFFE2E8F0),
+          color: AppColors.border,
         ),
         // 오른쪽: 손모양 분석 결과
         Expanded(
@@ -2877,7 +2840,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+                colors: [AppColors.gradientStart, AppColors.gradientEnd],
               ),
               borderRadius: BorderRadius.circular(12),
             ),
@@ -2886,7 +2849,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 Text(
                   currentRecognition,
                   style: const TextStyle(
-                    fontSize: 32,
+                    fontSize: AppTextSize.headline,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
@@ -2894,7 +2857,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 const SizedBox(height: 4),
                 const Text(
                   'KSL 인식 결과',
-                  style: TextStyle(fontSize: 12, color: Colors.white70),
+                  style: TextStyle(fontSize: AppTextSize.caption, color: Colors.white),
                 ),
               ],
             ),
@@ -2903,19 +2866,19 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           if (recognitionString.isNotEmpty)
             Text(
               '전체: $recognitionString',
-              style: const TextStyle(fontSize: 14, color: Color(0xFF4A5568)),
+              style: const TextStyle(fontSize: AppTextSize.bodySm, color: AppColors.ink700),
             ),
         ] else ...[
           // 기본 상태
-          const Icon(Icons.timeline, size: 32, color: Color(0xFFCBD5E0)),
+          const Icon(Icons.timeline, size: 32, color: AppColors.ink500),
           const SizedBox(height: 8),
           Text(
             isCameraOn ? '수어를 인식 중입니다...' : '카메라를 켜주세요',
-            style: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
+            style: const TextStyle(color: AppColors.ink500, fontSize: AppTextSize.bodySm),
           ),
           const Text(
             '카메라 앞에서 수어를 보여주세요',
-            style: TextStyle(color: Color(0xFFCBD5E0), fontSize: 12),
+            style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.caption),
           ),
         ],
       ],
@@ -2940,7 +2903,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           const SizedBox(height: 4),
           const Text(
             '분석 중...',
-            style: TextStyle(fontSize: 10, color: Color(0xFF9CA3AF)),
+            style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
           ),
         ] else if (isCollecting) ...[
           // 시퀀스 수집 진행률 표시
@@ -2953,16 +2916,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 child: CircularProgressIndicator(
                   value: bufferSize / 5.0,
                   strokeWidth: 3,
-                  backgroundColor: Colors.grey.shade200,
-                  valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF4299E1)),
+                  backgroundColor: AppColors.border,
+                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary600),
                 ),
               ),
               Text(
                 '$bufferSize',
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: AppTextSize.caption,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF4299E1),
+                  color: AppColors.primary600,
                 ),
               ),
             ],
@@ -2970,12 +2933,12 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           const SizedBox(height: 4),
           const Text(
             '동작 수집 중',
-            style: TextStyle(fontSize: 9, color: Color(0xFF4299E1)),
+            style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.primary600),
             textAlign: TextAlign.center,
           ),
           Text(
             '$bufferSize/5 프레임',
-            style: const TextStyle(fontSize: 8, color: Color(0xFF9CA3AF)),
+            style: const TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
           ),
         ] else if (handAnalysis != null) ...[
           // 정확도 표시
@@ -2984,13 +2947,13 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             decoration: BoxDecoration(
               color: _getAccuracyColor(
                 handAnalysis!['accuracy'] ?? 0,
-              ).withOpacity(0.1),
+              ).withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
               '${handAnalysis!['accuracy']?.toStringAsFixed(1) ?? '0'}%',
               style: TextStyle(
-                fontSize: 16,
+                fontSize: AppTextSize.body,
                 fontWeight: FontWeight.bold,
                 color: _getAccuracyColor(handAnalysis!['accuracy'] ?? 0),
               ),
@@ -2999,7 +2962,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           const SizedBox(height: 4),
           Text(
             _getFeedbackMessage(handAnalysis!['feedback']),
-            style: const TextStyle(fontSize: 9, color: Color(0xFF718096)),
+            style: const TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -3008,12 +2971,12 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           const Icon(
             Icons.analytics_outlined,
             size: 20,
-            color: Color(0xFFCBD5E0),
+            color: AppColors.ink500,
           ),
           const SizedBox(height: 4),
           const Text(
             '분석 대기',
-            style: TextStyle(fontSize: 10, color: Color(0xFF9CA3AF)),
+            style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
           ),
         ],
       ],
@@ -3022,10 +2985,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   // 정확도에 따른 색상 반환
   Color _getAccuracyColor(double accuracy) {
-    if (accuracy >= 90) return const Color(0xFF10B981); // 초록
-    if (accuracy >= 80) return const Color(0xFF3B82F6); // 파랑
-    if (accuracy >= 70) return const Color(0xFFF59E0B); // 주황
-    return const Color(0xFFEF4444); // 빨강
+    if (accuracy >= 90) return AppColors.successFg; // 초록
+    if (accuracy >= 80) return AppColors.primary600; // 파랑
+    if (accuracy >= 70) return AppColors.warningFg; // 주황
+    return AppColors.errorFg; // 빨강
   }
 
   // 피드백 메시지 반환
@@ -3051,14 +3014,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0x05000000),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            border: Border.all(color: AppColors.border),
+            boxShadow: AppShadows.card,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3067,16 +3024,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 children: [
                   Icon(
                     Icons.trending_up,
-                    color: const Color(0xFF4299E1),
+                    color: AppColors.primary600,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
                   Text(
                     '학습 진도',
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: AppTextSize.body,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF2D3748),
+                      color: AppColors.ink900,
                     ),
                   ),
                   const Spacer(),
@@ -3086,15 +3043,15 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF4299E1).withOpacity(0.1),
+                      color: AppColors.primary50,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Text(
                       'KSL',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: AppTextSize.caption,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF4299E1),
+                        color: AppColors.primary600,
                       ),
                     ),
                   ),
@@ -3135,17 +3092,17 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   Text(
                     '레벨 $level',
                     style: const TextStyle(
-                      fontSize: 18,
+                      fontSize: AppTextSize.titleSm,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF2D3748),
+                      color: AppColors.ink900,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     _getLevelDescription(level),
                     style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF718096),
+                      fontSize: AppTextSize.caption,
+                      color: AppColors.ink500,
                     ),
                   ),
                 ],
@@ -3157,16 +3114,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 Text(
                   '$progressPercent%',
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: AppTextSize.body,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF4299E1),
+                    color: AppColors.primary600,
                   ),
                 ),
                 Text(
                   '총 ${totalScore}점',
                   style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF718096),
+                    fontSize: AppTextSize.caption,
+                    color: AppColors.ink500,
                   ),
                 ),
               ],
@@ -3178,7 +3135,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         Container(
           height: 6,
           decoration: BoxDecoration(
-            color: const Color(0xFFF7FAFC),
+            color: AppColors.bg,
             borderRadius: BorderRadius.circular(3),
           ),
           child: FractionallySizedBox(
@@ -3187,7 +3144,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             child: Container(
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+                  colors: [AppColors.gradientStart, AppColors.gradientEnd],
                 ),
                 borderRadius: BorderRadius.circular(3),
               ),
@@ -3203,8 +3160,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 Text(
                   '완료한 레슨: ${completedLessons.length}개',
                   style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF718096),
+                    fontSize: AppTextSize.caption,
+                    color: AppColors.ink500,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -3214,10 +3171,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.orange.withOpacity(0.1),
+                    color: AppColors.warningBg,
                     borderRadius: BorderRadius.circular(4),
                     border: Border.all(
-                      color: Colors.orange.withOpacity(0.3),
+                      color: AppColors.warningFg.withValues(alpha: 0.3),
                       width: 1,
                     ),
                   ),
@@ -3227,14 +3184,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       Icon(
                         Icons.skip_next,
                         size: 12,
-                        color: Colors.orange[700],
+                        color: AppColors.warningFg,
                       ),
                       const SizedBox(width: 2),
                       Text(
                         '${_skippedItems.length}',
                         style: TextStyle(
-                          fontSize: 10,
-                          color: Colors.orange[700],
+                          fontSize: AppTextSize.caption,
+                          color: AppColors.warningFg,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -3248,10 +3205,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE53E3E).withOpacity(0.1),
+                  color: AppColors.errorBg,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: const Color(0xFFE53E3E).withOpacity(0.3),
+                    color: AppColors.errorFg.withValues(alpha: 0.3),
                     width: 1,
                   ),
                 ),
@@ -3261,15 +3218,15 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     Icon(
                       Icons.refresh,
                       size: 12,
-                      color: const Color(0xFFE53E3E),
+                      color: AppColors.errorFg,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       '초기화',
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: AppTextSize.caption,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFFE53E3E),
+                        color: AppColors.errorFg,
                       ),
                     ),
                   ],
@@ -3294,9 +3251,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         const Text(
           '레벨별 복습',
           style: TextStyle(
-            fontSize: 12,
+            fontSize: AppTextSize.caption,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF4A5568),
+            color: AppColors.ink700,
           ),
         ),
         const SizedBox(height: 8),
@@ -3318,17 +3275,17 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     height: 32,
                     decoration: BoxDecoration(
                       color: isCompleted
-                          ? const Color(0xFF10B981).withOpacity(0.1)
+                          ? AppColors.successBg
                           : isCurrent
-                          ? const Color(0xFF3B82F6).withOpacity(0.1)
-                          : const Color(0xFFF7FAFC),
+                          ? AppColors.primary50
+                          : AppColors.bg,
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: isCompleted
-                            ? const Color(0xFF10B981)
+                            ? AppColors.successFg
                             : isCurrent
-                            ? const Color(0xFF3B82F6)
-                            : const Color(0xFFE2E8F0),
+                            ? AppColors.primary600
+                            : AppColors.border,
                         width: 1,
                       ),
                     ),
@@ -3340,34 +3297,34 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                             Icon(
                               Icons.check_circle,
                               size: 12,
-                              color: const Color(0xFF10B981),
+                              color: AppColors.successFg,
                             ),
                             const SizedBox(width: 2),
                           ] else if (isCurrent) ...[
                             Icon(
                               Icons.play_circle_filled,
                               size: 12,
-                              color: const Color(0xFF3B82F6),
+                              color: AppColors.primary600,
                             ),
                             const SizedBox(width: 2),
                           ] else if (isLocked) ...[
                             Icon(
                               Icons.lock,
                               size: 12,
-                              color: const Color(0xFFCBD5E0),
+                              color: AppColors.ink500,
                             ),
                             const SizedBox(width: 2),
                           ],
                           Text(
                             '$level',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: AppTextSize.caption,
                               fontWeight: FontWeight.w600,
                               color: isCompleted
-                                  ? const Color(0xFF10B981)
+                                  ? AppColors.successFg
                                   : isCurrent
-                                  ? const Color(0xFF3B82F6)
-                                  : const Color(0xFFCBD5E0),
+                                  ? AppColors.primary600
+                                  : AppColors.ink500,
                             ),
                           ),
                         ],
@@ -3407,7 +3364,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             ),
           ],
         ),
-        backgroundColor: const Color(0xFF3B82F6),
+        backgroundColor: AppColors.primary600,
         duration: const Duration(seconds: 3),
       ),
     );
@@ -3434,13 +3391,13 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF10B981).withOpacity(0.1),
+                    color: AppColors.successBg,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.celebration,
                     size: 40,
-                    color: Color(0xFF10B981),
+                    color: AppColors.successFg,
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -3449,9 +3406,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 const Text(
                   '🎉 축하합니다! 🎉',
                   style: TextStyle(
-                    fontSize: 24,
+                    fontSize: AppTextSize.title,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF2D3748),
+                    color: AppColors.ink900,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -3460,9 +3417,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 const Text(
                   '모든 레벨의 학습을\n완료하였습니다!!',
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: AppTextSize.titleSm,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF4A5568),
+                    color: AppColors.ink700,
                     height: 1.4,
                   ),
                   textAlign: TextAlign.center,
@@ -3473,10 +3430,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF7FAFC),
+                    color: AppColors.bg,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: const Color(0xFFE2E8F0),
+                      color: AppColors.border,
                       width: 1,
                     ),
                   ),
@@ -3488,16 +3445,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                           const Text(
                             '완료한 문자:',
                             style: TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFF718096),
+                              fontSize: AppTextSize.bodySm,
+                              color: AppColors.ink500,
                             ),
                           ),
                           Text(
                             '40개 (100%)',
                             style: const TextStyle(
-                              fontSize: 14,
+                              fontSize: AppTextSize.bodySm,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF10B981),
+                              color: AppColors.successFg,
                             ),
                           ),
                         ],
@@ -3509,16 +3466,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                           const Text(
                             '완료한 레벨:',
                             style: TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFF718096),
+                              fontSize: AppTextSize.bodySm,
+                              color: AppColors.ink500,
                             ),
                           ),
                           Text(
                             '5/5 레벨',
                             style: const TextStyle(
-                              fontSize: 14,
+                              fontSize: AppTextSize.bodySm,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF10B981),
+                              color: AppColors.successFg,
                             ),
                           ),
                         ],
@@ -3532,8 +3489,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 const Text(
                   '이제 모든 레벨을\n복습해 보실 수 있습니다!',
                   style: TextStyle(
-                    fontSize: 16,
-                    color: Color(0xFF4A5568),
+                    fontSize: AppTextSize.body,
+                    color: AppColors.ink700,
                     height: 1.4,
                   ),
                   textAlign: TextAlign.center,
@@ -3546,7 +3503,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   child: ElevatedButton(
                     onPressed: () => Navigator.of(context).pop(),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF10B981),
+                      backgroundColor: AppColors.successFg,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
@@ -3557,7 +3514,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     child: const Text(
                       '복습하러 가기',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: AppTextSize.body,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -3576,7 +3533,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       children: [
         Row(
           children: [
-            const Icon(Icons.school, color: Color(0xFFCBD5E0), size: 24),
+            const Icon(Icons.school, color: AppColors.ink500, size: 24),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -3585,17 +3542,17 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   const Text(
                     '학습을 시작해보세요!',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: AppTextSize.bodySm,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF4A5568),
+                      color: AppColors.ink700,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '로그인하면 진도를 확인할 수 있습니다',
                     style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF9CA3AF),
+                      fontSize: AppTextSize.caption,
+                      color: AppColors.ink500,
                     ),
                   ),
                 ],
@@ -3631,13 +3588,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 4,
-            offset: Offset(0, 2),
-          ),
-        ],
+        boxShadow: AppShadows.card,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3647,21 +3598,21 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               const Text(
                 '인식 기록',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: AppTextSize.body,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF2D3748),
+                  color: AppColors.ink900,
                 ),
               ),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF7FAFC),
+                  color: AppColors.bg,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: const Text(
                   '0개',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF718096)),
+                  style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
                 ),
               ),
             ],
@@ -3671,14 +3622,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             width: double.infinity,
             height: 80,
             decoration: BoxDecoration(
-              color: const Color(0xFFFAFAFA),
+              color: AppColors.bg,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(color: AppColors.border),
             ),
             child: const Center(
               child: Text(
                 '아직 인식된 수어가 없습니다',
-                style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 13),
+                style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.caption),
               ),
             ),
           ),
@@ -3703,13 +3654,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0A000000),
-                blurRadius: 8,
-                offset: Offset(0, 4),
-              ),
-            ],
+            boxShadow: AppShadows.card,
           ),
           child: Column(
             children: [
@@ -3718,13 +3663,13 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 width: 80,
                 height: 80,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE3F2FD),
+                  color: AppColors.primary50,
                   borderRadius: BorderRadius.circular(40),
                 ),
                 child: const Icon(
                   Icons.emoji_events,
                   size: 40,
-                  color: Color(0xFF2196F3),
+                  color: AppColors.primary600,
                 ),
               ),
 
@@ -3733,9 +3678,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               const Text(
                 '퀴즈 완료!',
                 style: TextStyle(
-                  fontSize: 24,
+                  fontSize: AppTextSize.title,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF2D3748),
+                  color: AppColors.ink900,
                 ),
               ),
 
@@ -3743,7 +3688,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
               Text(
                 '$selectedQuizType 퀴즈를 완료했습니다',
-                style: const TextStyle(fontSize: 16, color: Color(0xFF718096)),
+                style: const TextStyle(fontSize: AppTextSize.body, color: AppColors.ink500),
               ),
             ],
           ),
@@ -3758,7 +3703,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               child: _buildStatCard(
                 '$correctAnswers',
                 '정답',
-                const Color(0xFF10B981),
+                AppColors.successFg,
               ),
             ),
             const SizedBox(width: 12),
@@ -3766,7 +3711,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               child: _buildStatCard(
                 '${accuracy.toInt()}%',
                 '정확도',
-                const Color(0xFF3B82F6),
+                AppColors.primary600,
               ),
             ),
             const SizedBox(width: 12),
@@ -3774,7 +3719,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               child: _buildStatCard(
                 '${minutes}분${seconds}초',
                 '평균 시간',
-                const Color(0xFF8B5CF6),
+                AppColors.accent700,
               ),
             ),
           ],
@@ -3789,13 +3734,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0A000000),
-                blurRadius: 4,
-                offset: Offset(0, 2),
-              ),
-            ],
+            boxShadow: AppShadows.card,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3803,9 +3742,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               const Text(
                 '상세 결과',
                 style: TextStyle(
-                  fontSize: 18,
+                  fontSize: AppTextSize.titleSm,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF2D3748),
+                  color: AppColors.ink900,
                 ),
               ),
               const SizedBox(height: 16),
@@ -3845,16 +3784,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  side: const BorderSide(color: AppColors.border),
                 ),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.refresh, size: 18, color: Color(0xFF718096)),
+                    Icon(Icons.refresh, size: 18, color: AppColors.ink500),
                     SizedBox(width: 6),
                     Text(
                       '다시 하기',
-                      style: TextStyle(fontSize: 14, color: Color(0xFF718096)),
+                      style: TextStyle(fontSize: AppTextSize.bodySm, color: AppColors.ink500),
                     ),
                   ],
                 ),
@@ -3879,7 +3818,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   });
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1F2937),
+                  backgroundColor: AppColors.ink900,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -3892,7 +3831,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     SizedBox(width: 6),
                     Text(
                       '새 퀴즈',
-                      style: TextStyle(fontSize: 14, color: Colors.white),
+                      style: TextStyle(fontSize: AppTextSize.bodySm, color: Colors.white),
                     ),
                   ],
                 ),
@@ -3909,9 +3848,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       height: 100, // 고정 높이 설정
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.2)),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center, // 중앙 정렬
@@ -3920,7 +3859,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             child: Text(
               value,
               style: TextStyle(
-                fontSize: 20, // 폰트 크기 조정 (24 → 20)
+                fontSize: AppTextSize.titleSm, // 폰트 크기 조정 (24 → 20)
                 fontWeight: FontWeight.bold,
                 color: color,
               ),
@@ -3932,7 +3871,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           const SizedBox(height: 4),
           Text(
             label,
-            style: TextStyle(fontSize: 12, color: color.withOpacity(0.8)),
+            style: TextStyle(fontSize: AppTextSize.caption, color: color.withValues(alpha: 0.8)),
             textAlign: TextAlign.center,
           ),
         ],
@@ -3948,14 +3887,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 14, color: Color(0xFF718096)),
+            style: const TextStyle(fontSize: AppTextSize.bodySm, color: AppColors.ink500),
           ),
           Text(
             value,
             style: const TextStyle(
-              fontSize: 14,
+              fontSize: AppTextSize.bodySm,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF2D3748),
+              color: AppColors.ink900,
             ),
           ),
         ],
@@ -3973,13 +3912,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0A000000),
-                blurRadius: 4,
-                offset: Offset(0, 2),
-              ),
-            ],
+            boxShadow: AppShadows.card,
           ),
           child: Column(
             children: [
@@ -3990,9 +3923,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   Text(
                     '문제 ${currentQuestionIndex + 1} / $totalQuestions',
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: AppTextSize.body,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF2D3748),
+                      color: AppColors.ink900,
                     ),
                   ),
                   Row(
@@ -4001,17 +3934,17 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                         Icons.timer_outlined,
                         size: 18,
                         color: timeRemaining <= 5
-                            ? const Color(0xFFEF4444)
-                            : const Color(0xFF718096),
+                            ? AppColors.errorFg
+                            : AppColors.ink500,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         '${timeRemaining}초',
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: AppTextSize.bodySm,
                           color: timeRemaining <= 5
-                              ? const Color(0xFFEF4444)
-                              : const Color(0xFF718096),
+                              ? AppColors.errorFg
+                              : AppColors.ink500,
                           fontWeight: timeRemaining <= 5
                               ? FontWeight.bold
                               : FontWeight.normal,
@@ -4029,7 +3962,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 width: double.infinity,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
+                  color: AppColors.border,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: FractionallySizedBox(
@@ -4037,7 +3970,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   widthFactor: (currentQuestionIndex + 1) / totalQuestions,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFF2D3748),
+                      color: AppColors.ink900,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -4055,19 +3988,13 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
           decoration: BoxDecoration(
             color: showCorrectAnswer && isAnswerCorrect
-                ? const Color(0xFFF0FDF4)
+                ? AppColors.successBg
                 : Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: showCorrectAnswer && isAnswerCorrect
-                ? Border.all(color: const Color(0xFF10B981), width: 2)
+                ? Border.all(color: AppColors.successFg, width: 2)
                 : null,
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0A000000),
-                blurRadius: 8,
-                offset: Offset(0, 4),
-              ),
-            ],
+            boxShadow: AppShadows.card,
           ),
           child: Column(
             children: [
@@ -4079,8 +4006,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     const Text(
                       '퀴즈 완료',
                       style: TextStyle(
-                        fontSize: 14,
-                        color: Color(0xFF718096),
+                        fontSize: AppTextSize.bodySm,
+                        color: AppColors.ink500,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -4091,7 +4018,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                         vertical: 12,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF10B981),
+                        color: AppColors.successFg,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Row(
@@ -4108,7 +4035,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                             style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
-                              fontSize: 18,
+                              fontSize: AppTextSize.titleSm,
                             ),
                           ),
                         ],
@@ -4118,8 +4045,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     const Text(
                       '다음 문제로 이동합니다...',
                       style: TextStyle(
-                        fontSize: 16,
-                        color: Color(0xFF10B981),
+                        fontSize: AppTextSize.body,
+                        color: AppColors.successFg,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -4134,8 +4061,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       return const Text(
                         '문제를 불러오는 중...',
                         style: TextStyle(
-                          fontSize: 16,
-                          color: Color(0xFF718096),
+                          fontSize: AppTextSize.body,
+                          color: AppColors.ink500,
                         ),
                       );
                     }
@@ -4145,8 +4072,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                         Text(
                           currentQuestion['type']!,
                           style: const TextStyle(
-                            fontSize: 14,
-                            color: Color(0xFF718096),
+                            fontSize: AppTextSize.bodySm,
+                            color: AppColors.ink500,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -4154,9 +4081,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                         Text(
                           currentQuestion['question']!,
                           style: const TextStyle(
-                            fontSize: 72,
+                            fontSize: AppTextSize.glyphSm,
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF2D3748),
+                            color: AppColors.ink900,
                           ),
                         ),
                         
@@ -4174,10 +4101,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                               ? '정답을 맞혔습니다! 다음 문제로 이동합니다...'
                               : _getQuizDescription(currentQuestion),
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: AppTextSize.body,
                             color: showCorrectAnswer && isAnswerCorrect
-                                ? const Color(0xFF10B981)
-                                : const Color(0xFF4A5568),
+                                ? AppColors.successFg
+                                : AppColors.ink700,
                             fontWeight: showCorrectAnswer && isAnswerCorrect
                                 ? FontWeight.w600
                                 : FontWeight.normal,
@@ -4208,7 +4135,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF6B73FF), Color(0xFF9F7AEA)],
+              colors: [AppColors.gradientStart, AppColors.gradientEnd],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -4219,7 +4146,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.quiz, color: Colors.white, size: 20),
@@ -4232,14 +4159,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     Text(
                       '퀴즈 모드 선택',
                       style: TextStyle(
-                        fontSize: 18,
+                        fontSize: AppTextSize.titleSm,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
                     ),
                     Text(
                       '원하는 난이도를 선택하여 수어 퀴즈에 도전해보세요',
-                      style: TextStyle(fontSize: 12, color: Colors.white70),
+                      style: TextStyle(fontSize: AppTextSize.caption, color: Colors.white),
                     ),
                   ],
                 ),
@@ -4256,7 +4183,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           '40개 문제',
           '한국어 자음과 모음 랜덤퀴즈',
           'Tr',
-          const Color(0xFF6366F1),
+          AppColors.primary700,
         ),
         const SizedBox(height: 12),
         _buildQuizTypeCard(
@@ -4264,7 +4191,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           '10개 문제',
           '받침 없는 글자 (자음 + 모음)',
           '1',
-          const Color(0xFF10B981),
+          AppColors.successFg,
         ),
         const SizedBox(height: 12),
         _buildQuizTypeCard(
@@ -4272,7 +4199,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           '5개 문제',
           '받침 있는 글자 (자음 + 모음 + 받침)',
           '2',
-          const Color(0xFF3B82F6),
+          AppColors.primary600,
         ),
         const SizedBox(height: 12),
         _buildQuizTypeCard(
@@ -4280,7 +4207,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           '5개 문제',
           '복합 모음이 포함된 글자',
           '3',
-          const Color(0xFFEF4444),
+          AppColors.errorFg,
         ),
       ],
     );
@@ -4303,13 +4230,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          boxShadow: AppShadows.card,
         ),
         child: Row(
           children: [
@@ -4318,14 +4239,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
+                color: color.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Center(
                 child: Text(
                   icon,
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: AppTextSize.titleSm,
                     fontWeight: FontWeight.bold,
                     color: color,
                   ),
@@ -4343,16 +4264,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       Text(
                         type,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: AppTextSize.body,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF2D3748),
+                          color: AppColors.ink900,
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         problemCount,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppTextSize.caption,
                           color: color,
                           fontWeight: FontWeight.w600,
                         ),
@@ -4363,8 +4284,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   Text(
                     description,
                     style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF718096),
+                      fontSize: AppTextSize.caption,
+                      color: AppColors.ink500,
                     ),
                   ),
                 ],
@@ -4386,15 +4307,15 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             textAlign: TextAlign.center,
             text: const TextSpan(
               style: TextStyle(
-                fontSize: 14,
-                color: Color(0xFF6B7280),
+                fontSize: AppTextSize.bodySm,
+                color: AppColors.ink500,
                 height: 1.5,
               ),
               children: [
                 TextSpan(
                   text: 'SignTalk',
                   style: TextStyle(
-                    color: Color(0xFF4299E1), // 파란색
+                    color: AppColors.primary600, // 파란색
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -4410,8 +4331,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             '자유로운 학습으로 가족을 다지고, 퀴즈로 실력을 검증하며, 자유로운 연습으로 완성해보세요!',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 14,
-              color: Color(0xFF6B7280),
+              fontSize: AppTextSize.bodySm,
+              color: AppColors.ink500,
               height: 1.5,
             ),
           ),
@@ -4440,7 +4361,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 Navigator.of(context).pop();
                 _resetProgress();
               },
-              child: const Text('초기화', style: TextStyle(color: Colors.red)),
+              child: const Text('초기화', style: TextStyle(color: AppColors.errorFg)),
             ),
           ],
         );
@@ -4458,7 +4379,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('진도가 초기화되었습니다'),
-        backgroundColor: Colors.green,
+        backgroundColor: AppColors.successFg,
       ),
     );
   }
@@ -4506,7 +4427,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('"$currentTarget"를 스킵했습니다'),
-            backgroundColor: Colors.orange,
+            backgroundColor: AppColors.warningFg,
             duration: const Duration(seconds: 1),
           ),
         );
@@ -4562,7 +4483,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('"$skippedAnswer" 문제를 스킵했습니다'),
-          backgroundColor: Colors.orange,
+          backgroundColor: AppColors.warningFg,
           duration: const Duration(seconds: 1),
         ),
       );
@@ -4688,7 +4609,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('백엔드에서 ${problems.length}개 문제를 불러왔습니다'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppColors.successFg,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -4726,7 +4647,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('백엔드 연결 실패, 로컬 데이터로 퀴즈를 시작합니다'),
-          backgroundColor: Colors.orange,
+          backgroundColor: AppColors.warningFg,
           duration: const Duration(seconds: 2),
         ),
       );
@@ -4795,7 +4716,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('정답! 다음: "$nextJamo" 수어를 표현해주세요'),
-            backgroundColor: Colors.green,
+            backgroundColor: AppColors.successFg,
             duration: const Duration(seconds: 1),
           ),
         );
@@ -4834,14 +4755,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         String displayText = _currentJamoSequence![index];
         
         if (isCompleted) {
-          backgroundColor = const Color(0xFF4299E1); // 파란색 (완료)
+          backgroundColor = AppColors.primary600; // 파란색 (완료)
           textColor = Colors.white;
         } else if (isCurrent) {
-          backgroundColor = const Color(0xFF4299E1); // 파란색 (현재)
+          backgroundColor = AppColors.primary600; // 파란색 (현재)
           textColor = Colors.white;
         } else {
-          backgroundColor = const Color(0xFFE2E8F0); // 회색 (대기)
-          textColor = const Color(0xFF718096);
+          backgroundColor = AppColors.border; // 회색 (대기)
+          textColor = AppColors.ink500;
         }
         
         return Container(
@@ -4855,7 +4776,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             child: Text(
               displayText,
               style: TextStyle(
-                fontSize: 18,
+                fontSize: AppTextSize.titleSm,
                 fontWeight: FontWeight.bold,
                 color: textColor,
               ),
