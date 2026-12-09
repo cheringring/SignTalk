@@ -17,6 +17,7 @@ import 'screens/auth_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/my_page_screen.dart';
 import 'services/recognition_service.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   runApp(const SignTalkApp());
@@ -31,11 +32,7 @@ class SignTalkApp extends StatelessWidget {
       create: (context) => AuthProvider()..initialize(),
       child: MaterialApp(
         title: 'SignTalk',
-        theme: ThemeData(
-          primarySwatch: Colors.blue,
-          textTheme: GoogleFonts.notoSansTextTheme(),
-          fontFamily: GoogleFonts.notoSans().fontFamily,
-        ),
+        theme: AppTheme.light(),
         home: const SplashScreen(),
         debugShowCheckedModeBanner: false,
       ),

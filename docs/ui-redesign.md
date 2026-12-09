@@ -2,7 +2,7 @@
 
 > 작성일 2026-12-09. 문서의 줄 번호(예: `main.dart:1458`)는 커밋 `b4a89c4` 기준이며, 코드를 고치면 달라진다.
 >
-> 진행 상황: **0단계 완료**(웹 실행 점검, Pretendard 번들). Before 스크린샷은 Flutter가 설치된 PC에서 찍어야 한다. 다음은 1단계(토큰·테마).
+> 진행 상황: **1·2단계 완료**(토큰·테마, 공통 위젯, 2026-12-09). Flutter 3.35.7(lockfile과 같은 계열)로 `flutter analyze` 결과 새 코드의 문제는 0건이고, `flutter test test/widgets` 7건이 통과했다. Before 스크린샷은 생략하기로 했다(2026-12-09 결정). 원래 UI가 필요하면 커밋 `b4a89c4`(태그 `ui-before`)를 체크아웃한다.
 
 ## Context
 - 대상: `front/` (Flutter). 백엔드 `myproject/`(Flask)는 수정하지 않는다.
@@ -51,20 +51,49 @@
 
 ## 2. 디자인 시스템 제안
 
-### 컬러 토큰 (hex 값은 1단계에서 대비 검증 후 확정)
+### 컬러 토큰 (1단계에서 대비 검증 후 확정, 코드는 `front/lib/theme/app_colors.dart`)
 | 역할 | 토큰 | 값 | 용도 |
 |---|---|---|---|
-| Primary(틸 블루) | primary50 / 100 / 500 / **600** / 700 | `#ECF7F9` / `#CDEBF0` / `#1B8FA6` / **`#0E7490`** / `#0B5C73` | 600은 기본 버튼과 링크(흰 글씨 약 5.3:1), 700은 눌림 상태, 50·100은 선택 배경 |
-| Accent(따뜻한 살구) | accent100 / 500 / 700 | `#FFE9DF` / `#FF8A5B` / `#C2410C` | 500은 채움 전용(**글씨는 남색**), 700은 흰 배경 위 강조 글씨. 레벨 배지·연속 학습·축하 |
-| Ink(텍스트) | ink900 / 700 / 500 | `#13293D` / `#334155` / `#5B6B7C` | 제목 / 본문 / 보조 텍스트(약 5.4:1, **이보다 연한 회색은 텍스트에 쓰지 않음**) |
-| Surface | bg / surface / border / disabled | `#F6F8FA` / `#FFFFFF` / `#E2E8EE` / `#CBD5DD` | disabled는 테두리·아이콘에만 쓴다 |
-| Success | fg / bg | `#15803D` / `#E8F6EE` | 정답, 완료 |
-| Warning | fg / bg | `#B45309` / `#FEF3E2` | 다시 시도, 시간 임박 |
+| Primary(틸 블루) | primary50 / 100 / 500 / **600** / 700 | `#ECF7F9` / `#CDEBF0` / `#1B8FA6` / **`#0E7490`** / `#0B5C73` | 600은 기본 버튼과 링크(흰 글씨 5.36:1), 700은 눌림 상태, 50·100은 선택 배경. 500은 채움·아이콘 전용(흰 글씨 3.80:1이라 글씨 배경으로 쓰지 않음) |
+| Accent(따뜻한 살구) | accent100 / 500 / 700 | `#FFF0E8` / `#FF8A5B` / `#C2410C` | 500은 채움 전용(**글씨는 남색**), 700은 흰 배경 위 강조 글씨. 레벨 배지·연속 학습·축하 |
+| Ink(텍스트) | ink900 / 700 / 500 | `#13293D` / `#334155` / `#5B6B7C` | 제목 / 본문 / 보조 텍스트(5.47:1, **이보다 연한 회색은 텍스트에 쓰지 않음**) |
+| Surface | bg / surface / border / borderStrong / disabled | `#F6F8FA` / `#FFFFFF` / `#E2E8EE` / `#7B8B9C` / `#CBD5DD` | border는 카드 구분선(장식), borderStrong은 입력창 등 컴포넌트 외곽선(3:1 이상), disabled는 테두리·아이콘에만 쓴다 |
+| Success | fg / bg | `#15803D` / `#EDF8F1` | 정답, 완료 |
+| Warning | fg / bg | `#B45309` / `#FEF6E9` | 다시 시도, 시간 임박 |
 | Error | fg / bg | `#C62828` / `#FDECEC` | 실패, 권한 거부, 연결 끊김 |
 | Camera scrim | — | 검정 60% | 영상 위에 올리는 칩과 라벨의 배경 |
+| Gradient | gradientStart → gradientEnd | `#127F94` → `#0B5C73` | 스플래시·레벨 완료 전용 |
 
 - 상태색은 항상 **아이콘 + 텍스트 + 색** 세 가지로 쓴다(✓ 정답 / ! 다시 / ✕ 오류 / ⏱ 시간).
-- 그라데이션은 스플래시와 레벨 완료 화면에서만 `primary500 → primary700`으로 쓴다. 나머지는 단색이다.
+- 그라데이션은 스플래시와 레벨 완료 화면에서만 `gradientStart → primary700`으로 쓴다. 나머지는 단색이다. 시작색은 primary500 대신 조금 어두운 `#127F94`를 써서 흰 글씨가 전 구간에서 4.5:1 이상이 되게 했다.
+
+#### 대비 검증 (1단계, WCAG 2.x 상대 휘도 공식으로 계산)
+처음 제안값에서 기준에 못 미친 5곳을 고쳤다.
+
+| 조합 | 처음 값 → 결과 | 확정 값 → 결과 |
+|---|---|---|
+| 흰 글씨 / 그라데이션 시작색 | primary500 `#1B8FA6` 3.80 ✕ | 별도 토큰 `#127F94` 4.68 |
+| accent700 글씨 / accent100 | `#FFE9DF` 4.43 ✕ | `#FFF0E8` 4.66 |
+| success fg / success bg | `#E8F6EE` 4.50(경계값) | `#EDF8F1` 4.61 |
+| warning fg / warning bg | `#FEF3E2` 4.58(여유 적음) | `#FEF6E9` 4.68 |
+| 입력창 외곽선 / bg | border `#E2E8EE` 1.23 ✕ | 새 토큰 borderStrong `#7B8B9C` 3.28(흰 배경 3.49) |
+
+기준을 통과한 나머지 조합(본문 4.5:1, 비텍스트 3:1):
+
+| 글씨(앞) / 배경 | 대비 |
+|---|---|
+| 흰색 / primary600 · primary700 | 5.36 · 7.52 |
+| primary600 / surface · bg | 5.36 · 5.03 |
+| primary700 / primary50 · primary100 | 6.89 · 5.99 |
+| ink900 · ink700 · ink500 / surface | 14.87 · 10.35 · 5.47 |
+| ink500 / bg · primary50 | 5.14 · 5.01 |
+| ink900 / accent500 · accent100 | 6.40 · 13.37 |
+| accent700 / surface | 5.18 |
+| success · warning · error fg / surface | 5.02 · 5.02 · 5.62 |
+| error fg / error bg | 4.92 |
+| 흰색 / success fg · error fg · ink900(SnackBar) | 5.02 · 5.62 · 14.87 |
+| 흰색 / 카메라 scrim(흰 영상 위 최악, `#666666`) | 5.74 |
+| primary600 포커스 링 / surface(비텍스트) | 5.36 |
 
 ### 타이포 (Pretendard를 로컬에 번들, google_fonts 제거)
 - `pubspec.yaml`의 `fonts:`에 Pretendard 400/500/600/700을 넣는다. OFL 라이선스라 번들해도 된다.
@@ -174,9 +203,34 @@
 0. **사전 점검** (반나절) — ✅ 완료(스크린샷 제외)
    - ✅ 웹 실행 점검: `main.dart:621`의 `Platform.isAndroid`는 `try/catch` 안에 있어, 웹에서는 서버 스트림 모드로 넘어간다. 서비스 파일 3곳(`auth_service`, `curriculum_service`, `recognition_service`)은 `kIsWeb`을 먼저 확인한다. 수정은 필요 없다. 코드를 읽고 판단한 것이라, 실제 웹 실행으로 다시 확인해야 한다.
    - ✅ Pretendard 1.3.9(OFL) 400/500/600/700을 `front/assets/fonts/`에 넣고 `pubspec.yaml`에 등록했다(커밋 `b4a89c4`). 화면 적용은 1단계에서 한다.
-   - ⬜ **Before 스크린샷**을 찍는다(360 / 768 / 1280 폭, 주요 상태별). 공모전 자료로도 쓴다. 1단계를 시작하기 전에 찍어야 한다.
-1. **토큰·테마** (1일): `lib/theme/*`를 만들고 `SignTalkApp`의 ThemeData를 교체한다. 기본 Material 위젯은 이 단계에서 자동으로 바뀐다.
-2. **공통 위젯** (1일): `lib/widgets/*`, `AppFeedback`.
+   - ➖ **Before 스크린샷**은 생략한다(2026-12-09 결정). 원래 UI는 태그 `ui-before`(= `b4a89c4`)로 언제든 띄울 수 있다.
+1. **토큰·테마** (1일) — ✅ 완료(analyze 통과)
+   - ✅ `lib/theme/`에 4개 파일을 만들었다. `app_colors.dart`(위 표), `app_typography.dart`(Pretendard, TextTheme 매핑), `app_spacing.dart`(간격·radius·그림자·크기·모션·반응형 구간), `app_theme.dart`(colorScheme, 컴포넌트 테마, 상태색 `AppStatusColors` ThemeExtension, `context.status`).
+   - ✅ `SignTalkApp`의 ThemeData를 `AppTheme.light()`로 바꿨다. `main.dart`에서 바꾼 곳은 이 부분과 import 한 줄뿐이다.
+   - TextTheme 매핑: `bodyMedium`(일반 `Text`의 기본값)을 body 16/24로 두었다. 그래서 크기를 지정하지 않은 `Text`는 14pt에서 16pt로 커진다. 표에 없는 슬롯은 가까운 스타일로 채웠다(예: `labelSmall` 11 → caption 13).
+   - 웹·데스크톱에서도 모바일과 같은 크기가 나오도록 `visualDensity: standard`, `materialTapTargetSize: padded`로 고정했다. Flutter 기본값은 데스크톱에서 compact·shrinkWrap이다.
+   - 입력창 테마는 `filled`를 켜지 않았다. 마이페이지 닉네임 입력처럼 `filled`를 지정하지 않고 테두리만 바꿔 쓰는 곳이 있어서다. `contentPadding`도 바꾸지 않았다. 높이 500으로 고정된 회원가입 폼이 더 잘리지 않게 하기 위해서다.
+   - 이 단계에서 **바뀌지 않는 것**: 하드코딩된 색·크기(3단계에서 치환). `GoogleFonts.notoSans(...)`를 직접 쓰는 39곳(main 1, auth_selection 4, my_page 31, splash 3)은 계속 Noto Sans를 런타임에 받아 온다. 그래서 `google_fonts` 의존성은 3단계가 끝날 때 뺀다.
+   - ⬜ 실제 앱 실행 확인(`flutter run -d chrome`): 크기가 14 → 16으로 커진 `Text`가 고정 높이 박스(카메라 200px, 레벨 버튼 32px 등)에서 넘치지 않는지 본다. 주 버튼 최소 높이 56이 레이아웃을 밀어내지 않는지, SnackBar가 floating으로 바뀌어 하단 버튼을 가리지 않는지도 본다.
+2. **공통 위젯** (1일) — ✅ 완료(analyze 통과, 위젯 테스트 7건 통과)
+   - ✅ `lib/widgets/`에 만들었다. `widgets/widgets.dart` 하나를 import하면 모두 쓸 수 있다. 화면에 붙이는 일은 4–7단계에서 한다. 이 단계에서는 기존 화면 코드를 고치지 않았다.
+
+     | 파일 | 위젯 | 요점 |
+     |---|---|---|
+     | `app_status.dart` | `AppStatus`, `AppStatusStyle` | success/warning/error/info별 색·아이콘·스크린 리더용 이름. 아래 위젯들이 공유한다 |
+     | `app_feedback.dart` | `AppFeedback.success/warn/error/info`, `AppHaptics` | SnackBar(상태색 배경 + 아이콘 + 문구, 이전 것은 닫음), 진동, 스크린 리더 안내. 오류는 6초, 나머지는 3초 동안 보인다. `actionLabel`을 넘기면 버튼이 붙는다 |
+     | `app_card.dart` | `AppCard` | 흰 배경·반경 16·테두리·card 그림자. `onTap`을 주면 리플과 포커스 표시가 생긴다(GestureDetector 대체용) |
+     | `status_banner.dart` | `StatusBanner` | 화면 안 배너. liveRegion이라 내용이 바뀌면 스크린 리더가 읽는다 |
+     | `progress_bar_labeled.dart` | `ProgressBarLabeled` | 라벨 + 값("82%" 또는 "3/8") + 막대. 스크린 리더는 한 덩어리로 읽는다 |
+     | `level_tile.dart` | `LevelTile`, `LevelState` | 완료 ✓ / 진행 중 ▶ / 잠김 🔒을 아이콘과 글자로 표시. 진행 중은 primary 외곽선 2px로 강조한다 |
+     | `jamo_chip.dart` | `JamoChip`, `JamoState` | 완료(success 채움 + ✓) / 현재(primary 외곽선 2px + 굵게) / 대기. 48×48 이상. 스크린 리더는 "ㄱ, 완료"처럼 읽는다 |
+     | `segmented_tabs.dart` | `SegmentedTabs` | 칸마다 48px 이상. 선택 상태를 스크린 리더에 알린다 |
+     | `state_views.dart` | `EmptyState`, `ErrorState` | 아이콘 + 제목 + 설명 + 주 버튼. 높이가 정해진 영역 안에서도 넘치지 않게 스크롤된다 |
+     | `camera_frame.dart` | `CameraFrame`, `CameraFrameState`, `CameraChip` | off / loading / live / permissionDenied / serverUnreachable 상태별 화면. live에서는 영상 + 손 위치 가이드(모서리 브래킷) + overlay를 그린다. 상태 판단과 카메라 초기화는 하지 않고, 호출하는 쪽이 상태와 콜백을 넘긴다 |
+     | `timer_ring.dart` | `TimerRing` | 숫자 + 링 + "n초 남음". 5초 이하는 warning 색 + ⏱ 아이콘. 경계를 넘는 순간에만 진동 1회 + 스크린 리더 안내. 타이머는 돌리지 않는다 |
+
+   - 스크린 리더 안내: SnackBar는 liveRegion이라 Android·웹에서는 스크린 리더가 자동으로 읽는다. 그래서 `AppFeedback`은 iOS에서만 `SemanticsService.announce`를 직접 부른다. 두 번 읽히지 않게 하기 위해서다. `announce`는 최신 Flutter에서 deprecated 표시가 붙을 수 있다. 최소 버전 3.35에서 확실히 있는 API라 이것을 쓰고, 해당 줄에 `ignore`를 달았다.
+   - ✅ 테스트 `test/widgets/common_widgets_test.dart`를 추가했다. 위젯을 모아 대비(`textContrastGuideline`), 터치 영역(`androidTapTargetGuideline`), 라벨(`labeledTapTargetGuideline`)을 검사한다. JamoChip 상태 라벨, TimerRing 경고 전환, CameraFrame 복구 버튼, AppFeedback 표시도 확인한다. 7건 모두 통과했다(Flutter 3.35.7).
 3. **하드코딩 치환** (1일): 색·글자 크기를 기계적으로 토큰으로 바꾼다. 위험이 가장 낮고 diff가 크다. 화면마다 커밋한다.
 4. **카메라 인식 화면** (1.5일): `_buildCameraArea` 계열(1965–2275)과 `_buildRecognitionArea`(2729–3032)를 `widgets/camera_frame.dart` 등으로 옮긴다. 상태는 파라미터로 받는다. 에러·빈 상태를 연결한다.
 5. **학습 화면 + 내비게이션** (1.5일): NavigationBar/Rail, 레벨 맵, 레슨 진행 바, 완료 시트.
