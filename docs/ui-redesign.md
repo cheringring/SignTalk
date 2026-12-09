@@ -2,7 +2,7 @@
 
 > 작성일 2026-12-09. 문서의 줄 번호(예: `main.dart:1458`)는 커밋 `b4a89c4` 기준이며, 코드를 고치면 달라진다.
 >
-> 진행 상황: **1·2단계 완료**(토큰·테마, 공통 위젯, 2026-12-09). Flutter 3.35.7(lockfile과 같은 계열)로 `flutter analyze` 결과 새 코드의 문제는 0건이고, `flutter test test/widgets` 7건이 통과했다. Before 스크린샷은 생략하기로 했다(2026-12-09 결정). 원래 UI가 필요하면 커밋 `b4a89c4`(태그 `ui-before`)를 체크아웃한다.
+> 진행 상황: **1–3단계 완료**(토큰·테마, 공통 위젯, 하드코딩 치환, 2026-12-09). 다음은 4단계(카메라 인식 화면). Flutter 3.35.7(lockfile과 같은 계열)로 `flutter analyze` 결과 새 코드의 문제는 0건이고, `flutter test test/widgets` 7건이 통과했다. Before 스크린샷은 생략하기로 했다(2026-12-09 결정). 원래 UI가 필요하면 커밋 `b4a89c4`(태그 `ui-before`)를 체크아웃한다.
 
 ## Context
 - 대상: `front/` (Flutter). 백엔드 `myproject/`(Flask)는 수정하지 않는다.
@@ -231,7 +231,20 @@
 
    - 스크린 리더 안내: SnackBar는 liveRegion이라 Android·웹에서는 스크린 리더가 자동으로 읽는다. 그래서 `AppFeedback`은 iOS에서만 `SemanticsService.announce`를 직접 부른다. 두 번 읽히지 않게 하기 위해서다. `announce`는 최신 Flutter에서 deprecated 표시가 붙을 수 있다. 최소 버전 3.35에서 확실히 있는 API라 이것을 쓰고, 해당 줄에 `ignore`를 달았다.
    - ✅ 테스트 `test/widgets/common_widgets_test.dart`를 추가했다. 위젯을 모아 대비(`textContrastGuideline`), 터치 영역(`androidTapTargetGuideline`), 라벨(`labeledTapTargetGuideline`)을 검사한다. JamoChip 상태 라벨, TimerRing 경고 전환, CameraFrame 복구 버튼, AppFeedback 표시도 확인한다. 7건 모두 통과했다(Flutter 3.35.7).
-3. **하드코딩 치환** (1일): 색·글자 크기를 기계적으로 토큰으로 바꾼다. 위험이 가장 낮고 diff가 크다. 화면마다 커밋한다.
+3. **하드코딩 치환** (1일) — ✅ 완료(2026-12-09)
+   - 화면 5개(스플래시, 인증 선택, 로그인·회원가입, 마이페이지, 메인)의 하드코딩 hex 색, `Colors.*`, 글자 크기, BoxShadow를 토큰으로 바꿨다. 화면마다 커밋했다. 남은 것은 `Colors.white`(흰 글씨·아이콘)와 `Colors.transparent`뿐이다.
+   - `GoogleFonts.notoSans(...)` 39곳을 `TextStyle(...)`로 바꿔 테마의 Pretendard를 상속하게 했다. `pubspec.yaml`에서 `google_fonts`를 뺐고, lockfile에서는 `google_fonts`와 `crypto`가 빠졌다. 이제 런타임에 글꼴을 내려받지 않는다.
+   - 색 매핑(요약): 파랑 계열(`4299E1`·`3B82F6`·`2196F3`·`6B73FF`)과 보라 단색(`9F7AEA`) → primary600 / `3182CE`·`6366F1` → primary700 / `8B5CF6` → accent700 / `2D3748`·`1F2937` → ink900 / `4A5568` → ink700 / `718096`·`6B7280`·`9CA3AF`·`CBD5E0` → ink500(연한 회색 글씨 제거) / `E2E8F0`·`E5E7EB`·`grey[200]` → border / `F0F0F0`·`F5F5F7`·`F7FAFC`·`F8FAFC`·`FAFAFA` → bg / 초록 → successFg, 빨강 → errorFg, 주황 → warningFg(주황 위 흰 글씨 2.2:1 → 5.02:1). 10% 투명 변형은 각 bg 토큰으로 바꿨다. 브랜드 그라데이션 두 종류(`6B73FF→9F7AEA`, `4299E1→9F7AEA`)는 `gradientStart → gradientEnd` 하나로 통일했다. 카메라 위 검정 반투명은 cameraScrim으로, 그라데이션 위 `white70` 글씨는 흰색으로 바꿨다(대비).
+   - 글자 크기 매핑: 8–13 → caption 13, 14 → bodySm, 16 → body, 18·20 → titleSm 18, 24 → title 22, 32 → headline 28, 48 → display 48(로고 전용, 표 밖 토큰), 72 → glyphSm. 가까운 쪽 중 **작은 쪽**을 골랐다. 20pt였던 곳 중에 넘침 때문에 일부러 줄인 흔적(main 3923)이 있어서다.
+   - BoxShadow 하나짜리 목록 18곳은 blurRadius 16 이상이면 `AppShadows.raised`, 아니면 `AppShadows.card`로 바꿨다. 남은 `withOpacity`는 `withValues(alpha:)`로 바꿨다(deprecated API).
+   - 회귀 확인: `test/widget_test.dart`를 화면 스모크 테스트로 교체했다. 7개 화면 상태 × 폭 360/768/1280 = 21건에서 레이아웃 넘침을 검사한다. 테스트에는 실제 Pretendard를 불러와 실제 글자 폭으로 잰다. 치환 전 기준선 21건 통과, 치환 후 21건 통과. 치환 중 한 곳에서 회귀가 났다(마이페이지 레벨 카드, 12 → 13pt로 360폭에서 4.5px 넘침). 그 자리에서 `Expanded`로 줄바꿈되게 고쳤다.
+   - analyze: 오류 0, warning 3(원래 있던 미사용 코드), info 263 → 221.
+   - **이후 단계로 넘긴 것**
+     - 회원가입 입력창이 테두리를 `border`(대비 1.23:1)로 직접 지정해 테마의 borderStrong을 덮어쓴다. 7단계에서 직접 지정을 지운다.
+     - 그라데이션이 아직 main 10곳, 인증 4곳, 마이페이지 2곳에 있다. 문서 원칙(스플래시·레벨 완료만)에 맞게 5–7단계에서 단색으로 바꾼다.
+     - 통계 카드의 범주 색 6종(파랑·남색·보라·초록·주황·빨강)이 primary600/700·accent700·상태색으로 모였다. 상태색이 상태가 아닌 범주 구분에 쓰이는 곳이 있어, 6·7단계 카드 재구성 때 정리한다.
+     - main.dart와 auth_screen.dart는 원래 `dart format` 형식이 아니라 포맷하지 않았다. 그래서 일부 줄이 80자를 넘는다. 마이페이지는 원래 포맷돼 있어 포맷을 적용했다.
+     - 스모크 테스트는 textScale 1.0만 본다. 2.0은 8단계에서 본다.
 4. **카메라 인식 화면** (1.5일): `_buildCameraArea` 계열(1965–2275)과 `_buildRecognitionArea`(2729–3032)를 `widgets/camera_frame.dart` 등으로 옮긴다. 상태는 파라미터로 받는다. 에러·빈 상태를 연결한다.
 5. **학습 화면 + 내비게이션** (1.5일): NavigationBar/Rail, 레벨 맵, 레슨 진행 바, 완료 시트.
 6. **퀴즈·결과** (1일): JamoChip, TimerRing, 피드백 배너, 문구 수정.
@@ -249,7 +262,7 @@
 - 폭 360 / 768 / 1280에서 레이아웃 확인, textScale 2.0, 애니메이션 끄기 설정
 - 상태 시나리오: 카메라 꺼짐, 로딩, 권한 거부, 서버 중단, 학습 정답, 레벨 완료, 퀴즈 정답·시간 초과·중단, 결과 화면, 비로그인
 - 대비: 토큰 조합별 비율을 계산해 표로 남긴다(본문 4.5:1, 큰 글씨·아이콘 3:1 이상). Flutter `meetsGuideline(textContrastGuideline)`, `androidTapTargetGuideline` 위젯 테스트
-- `test/widget_test.dart`는 존재하지 않는 문자열을 기대하고 있어 현재 실패한다. 스모크 테스트로 바꾼다(테스트만 수정).
+- ✅ `test/widget_test.dart`는 존재하지 않는 문자열을 기대해 실패하던 테스트였다. 화면 스모크 테스트(폭별 레이아웃 넘침 검사)로 바꿨다(3단계).
 - 기능 회귀: Before/After를 같은 시나리오로 비교한다. 서비스 파일(`lib/services/*`)에 diff가 없는지 확인한다.
 
 ## 범위 밖 (참고로만 기록)

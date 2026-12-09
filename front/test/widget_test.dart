@@ -1,21 +1,120 @@
-// This is a basic Flutter widget test.
+// 화면 스모크 테스트: 주요 화면을 폭 360 / 768 / 1280에서 띄워
+// 레이아웃 넘침(RenderFlex overflow 등)이 없는지 확인한다.
 //
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+// 네트워크는 테스트 환경에서 모두 실패(400)하므로, 서버 응답이 없는
+// 상태(비로그인·로딩 실패)의 화면을 본다.
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:front/main.dart';
+import 'package:front/providers/auth_provider.dart';
+import 'package:front/screens/auth_screen.dart';
+import 'package:front/screens/auth_selection_screen.dart';
+import 'package:front/screens/my_page_screen.dart';
+import 'package:front/screens/splash_screen.dart';
+import 'package:front/theme/app_theme.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _widths = [360.0, 768.0, 1280.0];
+
+/// 화면 이름 → 위젯과, 띄운 뒤 할 조작(선택).
+final _screens = <String, (Widget, Future<void> Function(WidgetTester)?)>{
+  'Splash': (const SplashScreen(), null),
+  'AuthSelection': (const AuthSelectionScreen(), null),
+  'Auth 로그인': (const AuthScreen(), null),
+  'Auth 회원가입': (
+    const AuthScreen(),
+    (t) async {
+      await t.tap(find.text('회원가입').first);
+      await t.pumpAndSettle();
+    }
+  ),
+  'Home 학습': (const SignTalkHomePage(), null),
+  'Home 퀴즈': (
+    const SignTalkHomePage(),
+    (t) async {
+      final tab = find.text('퀴즈');
+      if (tab.evaluate().isNotEmpty) {
+        await t.tap(tab.first, warnIfMissed: false);
+        await t.pump(const Duration(milliseconds: 600));
+      }
+    }
+  ),
+  'MyPage': (const MyPageScreen(), null),
+};
+
+Future<List<String>> _layoutErrors(
+  WidgetTester tester,
+  Widget screen,
+  double width,
+  Future<void> Function(WidgetTester)? act,
+) async {
+  final errors = <String>[];
+  final previous = FlutterError.onError;
+  FlutterError.onError = (details) {
+    final text = details.exceptionAsString();
+    if (text.contains('overflowed') ||
+        text.contains('RenderBox was not laid out') ||
+        text.contains('unbounded')) {
+      // 원인 위젯의 소스 위치("…/my_page_screen.dart:123:15")를 함께 남긴다.
+      final where = RegExp(r'lib/[\w/]+\.dart:\d+:\d+')
+          .firstMatch(details.toString())
+          ?.group(0);
+      errors.add('${text.split('\n').first} @ ${where ?? '?'}');
+    }
+    // 그 밖의 오류(네트워크 실패 등)는 이 테스트의 관심사가 아니다.
+  };
+
+  try {
+    tester.view.physicalSize = Size(width, width < 600 ? 780 : 900);
+    tester.view.devicePixelRatio = 1.0;
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => AuthProvider(),
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          debugShowCheckedModeBanner: false,
+          home: screen,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    if (act != null) await act(tester);
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // 화면을 내려 타이머·컨트롤러를 정리한다.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+  } finally {
+    FlutterError.onError = previous;
+    tester.view.reset();
+  }
+  return errors;
+}
+
+/// 테스트 기본 폰트는 모든 글자를 1em 정사각형으로 그려 영문 폭이 실제보다
+/// 훨씬 넓다. 앱에 번들한 Pretendard를 불러와 실제 폭으로 잰다.
+Future<void> _loadPretendard() async {
+  final loader = FontLoader(AppTypography.fontFamily);
+  for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    loader.addFont(rootBundle.load('assets/fonts/Pretendard-$weight.otf'));
+  }
+  await loader.load();
+}
 
 void main() {
-  testWidgets('SignTalk app smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const SignTalkApp());
+  setUpAll(_loadPretendard);
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    // Verify that SignTalk text is present.
-    expect(find.text('SignTalk'), findsOneWidget);
-    expect(find.text('한국 수어 학습 플랫폼'), findsOneWidget);
-  });
+  for (final MapEntry(key: name, value: (screen, act)) in _screens.entries) {
+    for (final width in _widths) {
+      testWidgets('$name @${width.toInt()} 레이아웃 넘침 없음', (tester) async {
+        final errors = await _layoutErrors(tester, screen, width, act);
+        expect(errors, isEmpty, reason: errors.toSet().join('\n'));
+      });
+    }
+  }
 }

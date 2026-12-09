@@ -53,9 +53,8 @@ dependencies:
   
   # MJPEG stream viewer
   mjpeg_view: ^1.0.1
-  
-  # Google Fonts for rounded typography
-  google_fonts: ^6.1.0
+
+  # 글꼴은 Pretendard를 assets/fonts에 번들한다(오프라인 시연 대비). google_fonts는 제거.
   path_provider: ^2.1.1
 
 dev_dependencies:
