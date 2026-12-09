@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../providers/auth_provider.dart';
 import '../services/progress_service.dart';
 import '../services/auth_service.dart';
@@ -275,7 +275,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('닉네임을 입력해주세요'),
-          backgroundColor: Color(0xFFE53E3E),
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -285,7 +285,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('닉네임은 2-10자 사이여야 합니다'),
-          backgroundColor: Color(0xFFE53E3E),
+          backgroundColor: AppColors.errorFg,
         ),
       );
       return;
@@ -320,7 +320,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 Text('닉네임이 "$newNickname"으로 변경되었습니다'),
               ],
             ),
-            backgroundColor: const Color(0xFF10B981),
+            backgroundColor: AppColors.successFg,
             duration: const Duration(seconds: 3),
           ),
         );
@@ -331,7 +331,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('닉네임 변경 실패: $e'),
-          backgroundColor: const Color(0xFFE53E3E),
+          backgroundColor: AppColors.errorFg,
         ),
       );
     }
@@ -389,20 +389,20 @@ class _MyPageScreenState extends State<MyPageScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F7),
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF2D3748)),
+          icon: const Icon(Icons.arrow_back, color: AppColors.ink900),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           '마이페이지',
-          style: GoogleFonts.notoSans(
-            fontSize: 18,
+          style: TextStyle(
+            fontSize: AppTextSize.titleSm,
             fontWeight: FontWeight.bold,
-            color: const Color(0xFF2D3748),
+            color: AppColors.ink900,
           ),
         ),
         centerTitle: true,
@@ -437,18 +437,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+              colors: [AppColors.gradientStart, AppColors.gradientEnd],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF4299E1).withOpacity(0.3),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            boxShadow: AppShadows.card,
           ),
           child: Column(
             children: [
@@ -457,7 +451,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 width: 80,
                 height: 80,
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(40),
                 ),
                 child: const Icon(Icons.person, size: 40, color: Colors.white),
@@ -471,8 +465,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   width: 200,
                   child: TextField(
                     controller: _nicknameController,
-                    style: GoogleFonts.notoSans(
-                      fontSize: 20,
+                    style: TextStyle(
+                      fontSize: AppTextSize.titleSm,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
@@ -483,15 +477,15 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       ),
                       enabledBorder: UnderlineInputBorder(
                         borderSide: BorderSide(
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withValues(alpha: 0.7),
                         ),
                       ),
                       focusedBorder: UnderlineInputBorder(
                         borderSide: BorderSide(color: Colors.white, width: 2),
                       ),
                       hintText: '닉네임 입력',
-                      hintStyle: GoogleFonts.notoSans(
-                        color: Colors.white.withOpacity(0.7),
+                      hintStyle: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
                       ),
                     ),
                     maxLength: 10,
@@ -518,8 +512,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                         authProvider.user?.nickname ??
                             authProvider.user?.username ??
                             'Unknown',
-                        style: GoogleFonts.notoSans(
-                          fontSize: 24,
+                        style: TextStyle(
+                          fontSize: AppTextSize.title,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                         ),
@@ -527,7 +521,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       const SizedBox(width: 8),
                       Icon(
                         Icons.edit,
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                         size: 20,
                       ),
                     ],
@@ -545,9 +539,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       onPressed: _cancelEditingNickname,
                       child: Text(
                         '취소',
-                        style: GoogleFonts.notoSans(
-                          color: Colors.white.withOpacity(0.8),
-                          fontSize: 14,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.8),
+                          fontSize: AppTextSize.bodySm,
                         ),
                       ),
                     ),
@@ -556,7 +550,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       onPressed: _saveNickname,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFF4299E1),
+                        foregroundColor: AppColors.primary600,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 8,
@@ -567,8 +561,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       ),
                       child: Text(
                         '저장',
-                        style: GoogleFonts.notoSans(
-                          fontSize: 14,
+                        style: TextStyle(
+                          fontSize: AppTextSize.bodySm,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -579,9 +573,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 // 아이디
                 Text(
                   '@${authProvider.user?.username ?? 'unknown'}',
-                  style: GoogleFonts.notoSans(
-                    fontSize: 16,
-                    color: Colors.white.withOpacity(0.8),
+                  style: TextStyle(
+                    fontSize: AppTextSize.body,
+                    color: Colors.white.withValues(alpha: 0.8),
                   ),
                 ),
             ],
@@ -599,13 +593,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          boxShadow: AppShadows.card,
         ),
         child: const Center(child: CircularProgressIndicator()),
       );
@@ -624,27 +612,25 @@ class _MyPageScreenState extends State<MyPageScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        boxShadow: AppShadows.card,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.trending_up, color: Color(0xFF4299E1), size: 24),
+              const Icon(
+                Icons.trending_up,
+                color: AppColors.primary600,
+                size: 24,
+              ),
               const SizedBox(width: 8),
               Text(
                 '학습 진도',
-                style: GoogleFonts.notoSans(
-                  fontSize: 18,
+                style: TextStyle(
+                  fontSize: AppTextSize.titleSm,
                   fontWeight: FontWeight.bold,
-                  color: const Color(0xFF2D3748),
+                  color: AppColors.ink900,
                 ),
               ),
             ],
@@ -661,25 +647,25 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 children: [
                   Text(
                     '현재 레벨',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 14,
-                      color: const Color(0xFF718096),
+                    style: TextStyle(
+                      fontSize: AppTextSize.bodySm,
+                      color: AppColors.ink500,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Level $currentLevel',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 24,
+                    style: TextStyle(
+                      fontSize: AppTextSize.title,
                       fontWeight: FontWeight.bold,
-                      color: const Color(0xFF4299E1),
+                      color: AppColors.primary600,
                     ),
                   ),
                   Text(
                     _getLevelDescription(currentLevel),
-                    style: GoogleFonts.notoSans(
-                      fontSize: 12,
-                      color: const Color(0xFF718096),
+                    style: TextStyle(
+                      fontSize: AppTextSize.caption,
+                      color: AppColors.ink500,
                     ),
                   ),
                 ],
@@ -689,18 +675,18 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 children: [
                   Text(
                     '총 점수',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 14,
-                      color: const Color(0xFF718096),
+                    style: TextStyle(
+                      fontSize: AppTextSize.bodySm,
+                      color: AppColors.ink500,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '$totalScore점',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 24,
+                    style: TextStyle(
+                      fontSize: AppTextSize.title,
                       fontWeight: FontWeight.bold,
-                      color: const Color(0xFF10B981),
+                      color: AppColors.successFg,
                     ),
                   ),
                 ],
@@ -719,17 +705,17 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 children: [
                   Text(
                     '전체 진도',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 14,
-                      color: const Color(0xFF718096),
+                    style: TextStyle(
+                      fontSize: AppTextSize.bodySm,
+                      color: AppColors.ink500,
                     ),
                   ),
                   Text(
                     '${progressPercentage.toStringAsFixed(1)}%',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 14,
+                    style: TextStyle(
+                      fontSize: AppTextSize.bodySm,
                       fontWeight: FontWeight.bold,
-                      color: const Color(0xFF4299E1),
+                      color: AppColors.primary600,
                     ),
                   ),
                 ],
@@ -739,7 +725,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 width: double.infinity,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
+                  color: AppColors.border,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: FractionallySizedBox(
@@ -748,7 +734,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   child: Container(
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+                        colors: [
+                          AppColors.gradientStart,
+                          AppColors.gradientEnd,
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(4),
                     ),
@@ -758,9 +747,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
               const SizedBox(height: 8),
               Text(
                 '${completedLessons.length}/40 완료',
-                style: GoogleFonts.notoSans(
-                  fontSize: 12,
-                  color: const Color(0xFF718096),
+                style: TextStyle(
+                  fontSize: AppTextSize.caption,
+                  color: AppColors.ink500,
                 ),
               ),
             ],
@@ -777,13 +766,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        boxShadow: AppShadows.card,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -803,13 +786,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
                       color: !showQuizStats
-                          ? const Color(0xFF4299E1)
+                          ? AppColors.primary600
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: const Color(0xFF4299E1),
-                        width: 1,
-                      ),
+                      border: Border.all(color: AppColors.primary600, width: 1),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -818,18 +798,18 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           Icons.school,
                           color: !showQuizStats
                               ? Colors.white
-                              : const Color(0xFF4299E1),
+                              : AppColors.primary600,
                           size: 20,
                         ),
                         const SizedBox(width: 8),
                         Text(
                           '레벨별 진도',
-                          style: GoogleFonts.notoSans(
-                            fontSize: 14,
+                          style: TextStyle(
+                            fontSize: AppTextSize.bodySm,
                             fontWeight: FontWeight.bold,
                             color: !showQuizStats
                                 ? Colors.white
-                                : const Color(0xFF4299E1),
+                                : AppColors.primary600,
                           ),
                         ),
                       ],
@@ -855,13 +835,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
                       color: showQuizStats
-                          ? const Color(0xFF9F7AEA)
+                          ? AppColors.primary600
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: const Color(0xFF9F7AEA),
-                        width: 1,
-                      ),
+                      border: Border.all(color: AppColors.primary600, width: 1),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -870,18 +847,18 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           Icons.quiz,
                           color: showQuizStats
                               ? Colors.white
-                              : const Color(0xFF9F7AEA),
+                              : AppColors.primary600,
                           size: 20,
                         ),
                         const SizedBox(width: 8),
                         Text(
                           '퀴즈모드 통계',
-                          style: GoogleFonts.notoSans(
-                            fontSize: 14,
+                          style: TextStyle(
+                            fontSize: AppTextSize.bodySm,
                             fontWeight: FontWeight.bold,
                             color: showQuizStats
                                 ? Colors.white
-                                : const Color(0xFF9F7AEA),
+                                : AppColors.primary600,
                           ),
                         ),
                       ],
@@ -926,12 +903,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 margin: const EdgeInsets.only(bottom: 20),
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppColors.bg,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: progressInLevel == 1.0
-                        ? const Color(0xFF10B981).withOpacity(0.3)
-                        : const Color(0xFFE2E8F0),
+                        ? AppColors.successFg.withValues(alpha: 0.3)
+                        : AppColors.border,
                   ),
                 ),
                 child: Column(
@@ -940,69 +917,75 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: progressInLevel == 1.0
-                                    ? const Color(0xFF10B981)
-                                    : const Color(0xFF4299E1),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  '$level',
-                                  style: GoogleFonts.notoSans(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: progressInLevel == 1.0
+                                      ? AppColors.successFg
+                                      : AppColors.primary600,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    '$level',
+                                    style: TextStyle(
+                                      fontSize: AppTextSize.body,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Level $level',
-                                  style: GoogleFonts.notoSans(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: const Color(0xFF2D3748),
-                                  ),
+                              const SizedBox(width: 12),
+                              // 설명이 길면 줄바꿈한다(최소 글자 13pt로 커지며 360폭에서 넘쳤다).
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Level $level',
+                                      style: TextStyle(
+                                        fontSize: AppTextSize.body,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.ink900,
+                                      ),
+                                    ),
+                                    Text(
+                                      _getLevelDescription(level),
+                                      style: TextStyle(
+                                        fontSize: AppTextSize.caption,
+                                        color: AppColors.ink500,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  _getLevelDescription(level),
-                                  style: GoogleFonts.notoSans(
-                                    fontSize: 12,
-                                    color: const Color(0xFF718096),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
                               '$completedInLevel/${levelItems.length}',
-                              style: GoogleFonts.notoSans(
-                                fontSize: 16,
+                              style: TextStyle(
+                                fontSize: AppTextSize.body,
                                 fontWeight: FontWeight.bold,
                                 color: progressInLevel == 1.0
-                                    ? const Color(0xFF10B981)
-                                    : const Color(0xFF4299E1),
+                                    ? AppColors.successFg
+                                    : AppColors.primary600,
                               ),
                             ),
                             Text(
                               '완료',
-                              style: GoogleFonts.notoSans(
-                                fontSize: 12,
-                                color: const Color(0xFF718096),
+                              style: TextStyle(
+                                fontSize: AppTextSize.caption,
+                                color: AppColors.ink500,
                               ),
                             ),
                           ],
@@ -1017,7 +1000,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       width: double.infinity,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppColors.border,
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: FractionallySizedBox(
@@ -1027,13 +1010,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: progressInLevel == 1.0
-                                  ? [
-                                      const Color(0xFF10B981),
-                                      const Color(0xFF059669),
-                                    ]
+                                  ? [AppColors.successFg, AppColors.successFg]
                                   : [
-                                      const Color(0xFF4299E1),
-                                      const Color(0xFF3182CE),
+                                      AppColors.primary600,
+                                      AppColors.primary700,
                                     ],
                             ),
                             borderRadius: BorderRadius.circular(4),
@@ -1054,14 +1034,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
                             Icon(
                               Icons.refresh,
                               size: 16,
-                              color: const Color(0xFF718096),
+                              color: AppColors.ink500,
                             ),
                             const SizedBox(width: 4),
                             Text(
                               '복습 ${reviewCount}회',
-                              style: GoogleFonts.notoSans(
-                                fontSize: 12,
-                                color: const Color(0xFF718096),
+                              style: TextStyle(
+                                fontSize: AppTextSize.caption,
+                                color: AppColors.ink500,
                               ),
                             ),
 
@@ -1071,14 +1051,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
                               Icon(
                                 Icons.skip_next,
                                 size: 16,
-                                color: Colors.orange,
+                                color: AppColors.warningFg,
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 '스킵 ${skippedInLevel}개',
-                                style: GoogleFonts.notoSans(
-                                  fontSize: 12,
-                                  color: Colors.orange,
+                                style: TextStyle(
+                                  fontSize: AppTextSize.caption,
+                                  color: AppColors.warningFg,
                                 ),
                               ),
                             ],
@@ -1091,10 +1071,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: progressInLevel == 1.0
-                                ? const Color(0xFF10B981).withOpacity(0.1)
+                                ? AppColors.successBg
                                 : progressInLevel > 0
-                                ? const Color(0xFF4299E1).withOpacity(0.1)
-                                : const Color(0xFF718096).withOpacity(0.1),
+                                ? AppColors.primary50
+                                : AppColors.bg,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
@@ -1103,14 +1083,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                 : progressInLevel > 0
                                 ? '진행중'
                                 : '시작 전',
-                            style: GoogleFonts.notoSans(
-                              fontSize: 11,
+                            style: TextStyle(
+                              fontSize: AppTextSize.caption,
                               fontWeight: FontWeight.w600,
                               color: progressInLevel == 1.0
-                                  ? const Color(0xFF10B981)
+                                  ? AppColors.successFg
                                   : progressInLevel > 0
-                                  ? const Color(0xFF4299E1)
-                                  : const Color(0xFF718096),
+                                  ? AppColors.primary600
+                                  : AppColors.ink500,
                             ),
                           ),
                         ),
@@ -1147,7 +1127,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           '낱말퀴즈',
           '40개 문제',
           '자음과 모음 (된소리 포함)',
-          const Color(0xFF6366F1),
+          AppColors.primary700,
           Icons.text_fields,
         ),
         const SizedBox(height: 12),
@@ -1157,7 +1137,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           '초급',
           '10개 문제',
           '받침 없는 글자 (된소리 포함)',
-          const Color(0xFF10B981),
+          AppColors.successFg,
           Icons.looks_one,
         ),
         const SizedBox(height: 12),
@@ -1167,7 +1147,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           '중급',
           '5개 문제',
           '받침 있는 글자',
-          const Color(0xFFF59E0B),
+          AppColors.warningFg,
           Icons.looks_two,
         ),
         const SizedBox(height: 12),
@@ -1177,7 +1157,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           '고급',
           '5개 문제',
           '단어 표현',
-          const Color(0xFFE53E3E),
+          AppColors.errorFg,
           Icons.looks_3,
         ),
       ],
@@ -1208,14 +1188,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.2), width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border.all(color: color.withValues(alpha: 0.2), width: 1),
+        boxShadow: AppShadows.card,
       ),
       child: Row(
         children: [
@@ -1224,7 +1198,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
+              color: color.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, color: color, size: 20),
@@ -1241,17 +1215,17 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   children: [
                     Text(
                       title,
-                      style: GoogleFonts.notoSans(
-                        fontSize: 16,
+                      style: TextStyle(
+                        fontSize: AppTextSize.body,
                         fontWeight: FontWeight.bold,
-                        color: const Color(0xFF2D3748),
+                        color: AppColors.ink900,
                       ),
                     ),
                     Text(
                       problemCount,
-                      style: GoogleFonts.notoSans(
-                        fontSize: 12,
-                        color: const Color(0xFF718096),
+                      style: TextStyle(
+                        fontSize: AppTextSize.caption,
+                        color: AppColors.ink500,
                       ),
                     ),
                   ],
@@ -1259,9 +1233,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 const SizedBox(height: 4),
                 Text(
                   description,
-                  style: GoogleFonts.notoSans(
-                    fontSize: 12,
-                    color: const Color(0xFF718096),
+                  style: TextStyle(
+                    fontSize: AppTextSize.caption,
+                    color: AppColors.ink500,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1295,15 +1269,15 @@ class _MyPageScreenState extends State<MyPageScreen> {
       children: [
         Text(
           label,
-          style: GoogleFonts.notoSans(
-            fontSize: 10,
-            color: const Color(0xFF9CA3AF),
+          style: TextStyle(
+            fontSize: AppTextSize.caption,
+            color: AppColors.ink500,
           ),
         ),
         Text(
           value,
-          style: GoogleFonts.notoSans(
-            fontSize: 12,
+          style: TextStyle(
+            fontSize: AppTextSize.caption,
             fontWeight: FontWeight.bold,
             color: color,
           ),
