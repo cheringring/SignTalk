@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../theme/app_theme.dart';
 import 'auth_selection_screen.dart';
 
 class SplashScreen extends StatelessWidget {
@@ -13,7 +13,7 @@ class SplashScreen extends StatelessWidget {
         height: double.infinity,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF4299E1), Color(0xFF9F7AEA)],
+            colors: [AppColors.gradientStart, AppColors.gradientEnd],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -33,7 +33,7 @@ class SplashScreen extends StatelessWidget {
                     width: 60,
                     height: 60,
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
@@ -46,8 +46,8 @@ class SplashScreen extends StatelessWidget {
                   // SignTalk 텍스트
                   Text(
                     'SignTalk',
-                    style: GoogleFonts.notoSans(
-                      fontSize: 48,
+                    style: TextStyle(
+                      fontSize: AppTextSize.display,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                       letterSpacing: -1,
@@ -61,9 +61,9 @@ class SplashScreen extends StatelessWidget {
               // 설명 텍스트
               Text(
                 '손으로 나누는 대화, 지금 시작해보세요.',
-                style: GoogleFonts.notoSans(
-                  fontSize: 20,
-                  color: Colors.white.withOpacity(0.9),
+                style: TextStyle(
+                  fontSize: AppTextSize.titleSm,
+                  color: Colors.white.withValues(alpha: 0.9),
                   fontWeight: FontWeight.w500,
                 ),
                 textAlign: TextAlign.center,
@@ -88,19 +88,19 @@ class SplashScreen extends StatelessWidget {
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF4299E1),
+                      foregroundColor: AppColors.primary600,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      shadowColor: Colors.black.withOpacity(0.1),
+                      shadowColor: AppColors.shadow,
                     ),
                     child: Text(
                       '시작하기',
-                      style: GoogleFonts.notoSans(
-                        fontSize: 18,
+                      style: TextStyle(
+                        fontSize: AppTextSize.titleSm,
                         fontWeight: FontWeight.bold,
-                        color: const Color(0xFF4299E1),
+                        color: AppColors.primary600,
                       ),
                     ),
                   ),
