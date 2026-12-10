@@ -50,6 +50,17 @@ final _screens = <String, (Widget, Future<void> Function(WidgetTester)?)>{
       }
     }
   ),
+  'Home 퀴즈 진행': (
+    const SignTalkHomePage(),
+    (t) async {
+      await t.tap(find.text('퀴즈').first);
+      await t.pump(const Duration(milliseconds: 600));
+      await t.tap(find.text('낱말퀴즈'));
+      // 서버가 없으면 로컬 문제로 시작한다
+      await t.pump(const Duration(seconds: 2));
+      expect(find.text('건너뛰기'), findsOneWidget);
+    }
+  ),
   'MyPage': (const MyPageScreen(), null),
 };
 

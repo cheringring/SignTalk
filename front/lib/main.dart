@@ -136,6 +136,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   // 진도 관련 상태
   Map<String, dynamic>? userProgress;
   bool isLoadingProgress = false;
+  // 진도 자동 불러오기를 이미 시도한 사용자 id. 실패해도 매 프레임 다시 요청하지 않게 한다.
+  int? _progressAutoLoadedFor;
 
   // 손모양 분석 관련 상태
   Map<String, dynamic>? handAnalysis;
@@ -150,6 +152,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   bool showCorrectAnswer = false;
   bool isAnswerCorrect = false;
   Timer? _correctAnswerTimer;
+
+  // 시간 초과 배너("시간 초과 · 정답은 ㅁ")에 보일 정답. null이면 배너 없음.
+  String? _quizTimeoutAnswer;
+  Timer? _quizTimeoutTimer;
 
   // 학습 진도 관련 상태
   int currentLearningStep = 0; // 현재 학습 단계 (0부터 시작)
@@ -592,6 +598,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     _correctAnswerTimer?.cancel();
     _sequenceAnalysisTimer?.cancel();
     _lessonBannerTimer?.cancel();
+    _quizTimeoutTimer?.cancel();
     // 카메라는 앱 종료 시에만 dispose (재사용을 위해)
     _cameraController?.dispose();
     super.dispose();
@@ -745,9 +752,11 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         userProgress = null;
       });
     } finally {
-      setState(() {
-        isLoadingProgress = false;
-      });
+      if (mounted) {
+        setState(() {
+          isLoadingProgress = false;
+        });
+      }
     }
   }
 
@@ -1311,13 +1320,29 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         });
       } else {
         _timer?.cancel();
-        _nextQuestion();
+        _showQuizTimeout();
       }
     });
   }
 
   void _stopTimer() {
     _timer?.cancel();
+    _quizTimeoutTimer?.cancel();
+    _quizTimeoutAnswer = null;
+  }
+
+  // 시간 초과: "시간 초과 · 정답은 ㅁ" 배너를 1.5초 보여 준 뒤 다음 문제로 간다.
+  void _showQuizTimeout() {
+    final answer = _getCurrentQuestion()?['question'] ?? currentQuizWord;
+    AppHaptics.forStatus(AppStatus.warning);
+    setState(() => _quizTimeoutAnswer = answer);
+    _quizTimeoutTimer?.cancel();
+    _quizTimeoutTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (!mounted) return;
+      setState(() => _quizTimeoutAnswer = null);
+      // 배너가 떠 있는 동안 퀴즈를 그만뒀으면 넘어가지 않는다
+      if (isQuizStarted) _nextQuestion();
+    });
   }
 
   void _nextQuestion() {
@@ -1442,100 +1467,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
                       const SizedBox(height: 16),
 
-                      // 퀴즈 모드 버튼들 (카메라 밑에)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          // 퀴즈 중단 버튼
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  isQuizStarted = false;
-                                  showQuizResult = false;
-                                  selectedQuizType = "";
-                                  currentQuestionIndex = 0;
-                                  correctAnswers = 0;
-                                  _timer?.cancel();
-                                });
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text("퀴즈를 중단했습니다"),
-                                    backgroundColor: AppColors.errorFg,
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                margin: const EdgeInsets.only(right: 8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.errorFg,
-                                  borderRadius: BorderRadius.circular(8),
-                                  boxShadow: AppShadows.card,
-                                ),
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.stop,
-                                      color: Colors.white,
-                                      size: 18,
-                                    ),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      "퀴즈 중단",
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: AppTextSize.bodySm,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          // 스킵 버튼
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: _skipCurrentProblem,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                margin: const EdgeInsets.only(left: 8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.warningFg,
-                                  borderRadius: BorderRadius.circular(8),
-                                  boxShadow: AppShadows.card,
-                                ),
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.skip_next,
-                                      color: Colors.white,
-                                      size: 18,
-                                    ),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      "스킵",
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: AppTextSize.bodySm,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      // 퀴즈 버튼(카메라 밑): 그만하기(보조) / 건너뛰기(외곽선)
+                      _buildQuizActionBar(),
                     ] else if (isLearningMode) ...[
                       // Learning mode content (학습모드): 레벨 맵 또는 레슨 진행
                       if (_inLesson) _buildLessonView() else _buildLearningHome(),
@@ -2380,7 +2313,11 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   // 퀴즈 정답 확인
   void _checkQuizAnswer() {
-    if (selectedQuizType.isEmpty || showCorrectAnswer) return;
+    if (selectedQuizType.isEmpty ||
+        showCorrectAnswer ||
+        _quizTimeoutAnswer != null) {
+      return;
+    }
 
     if (isSequentialQuiz) {
       // 순차 인식 퀴즈 체크
@@ -2405,6 +2342,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             isAnswerCorrect = true;
             correctAnswers++;
           });
+          _stopTimer();
+          AppHaptics.forStatus(AppStatus.success);
 
           // 2초 후 다음 문제로
           _correctAnswerTimer = Timer(const Duration(seconds: 2), () {
@@ -2422,6 +2361,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             isAnswerCorrect = true;
             correctAnswers++;
           });
+          _stopTimer();
+          AppHaptics.forStatus(AppStatus.success);
 
           // 2초 후 다음 문제로
           _correctAnswerTimer = Timer(const Duration(seconds: 2), () {
@@ -2581,10 +2522,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   Widget _buildLearningHome() {
     return Consumer<AuthProvider>(
       builder: (context, authProvider, child) {
-        // 로그인 상태가 바뀌면 진도를 다시 불러온다
+        // 로그인 상태가 바뀌면 진도를 다시 불러온다. 사용자마다 한 번만 자동으로
+        // 시도한다(실패했을 때 빌드마다 다시 요청해 화면이 깜빡이던 문제).
+        final userId = authProvider.user?.id;
+        if (!authProvider.isLoggedIn) _progressAutoLoadedFor = null;
         if (authProvider.isLoggedIn &&
             userProgress == null &&
-            !isLoadingProgress) {
+            !isLoadingProgress &&
+            userId != null &&
+            _progressAutoLoadedFor != userId) {
+          _progressAutoLoadedFor = userId;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _loadUserProgress();
           });
@@ -3106,135 +3053,113 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     );
   }
 
+  // ---- 퀴즈 결과 ----
+
+  // 정확도에 따른 등급(S–D)
+  static String _quizGrade(double accuracy) {
+    if (accuracy >= 90) return 'S';
+    if (accuracy >= 80) return 'A';
+    if (accuracy >= 70) return 'B';
+    if (accuracy >= 60) return 'C';
+    return 'D';
+  }
+
+  // "낱말퀴즈" → "낱말퀴즈", "초급" → "초급 퀴즈"
+  String get _quizTitle => selectedQuizType.endsWith('퀴즈')
+      ? selectedQuizType
+      : '$selectedQuizType 퀴즈';
+
   Widget _buildQuizResultScreen() {
-    double accuracy = totalQuestions > 0
-        ? (correctAnswers / totalQuestions * 100)
-        : 0;
-    int minutes = totalTimeSpent ~/ 60;
-    int seconds = totalTimeSpent % 60;
+    final textTheme = Theme.of(context).textTheme;
+    final double accuracy =
+        totalQuestions > 0 ? (correctAnswers / totalQuestions * 100) : 0;
+    final grade = _quizGrade(accuracy);
+    final minutes = totalTimeSpent ~/ 60;
+    final seconds = totalTimeSpent % 60;
+    final timeText = minutes > 0 ? '$minutes분 $seconds초' : '$seconds초';
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Result header
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(32),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: AppShadows.card,
-          ),
+        AppCard(
+          padding: const EdgeInsets.all(AppSpacing.x8),
           child: Column(
             children: [
-              // Trophy icon
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: AppColors.primary50,
-                  borderRadius: BorderRadius.circular(40),
-                ),
-                child: const Icon(
-                  Icons.emoji_events,
-                  size: 40,
-                  color: AppColors.primary600,
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              const Text(
-                '퀴즈 완료!',
-                style: TextStyle(
-                  fontSize: AppTextSize.title,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.ink900,
+              // 등급 배지(accent)
+              Semantics(
+                label: '등급 $grade',
+                excludeSemantics: true,
+                child: Container(
+                  width: 96,
+                  height: 96,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: AppColors.accent500,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    grade,
+                    style: textTheme.displaySmall
+                        ?.copyWith(color: AppColors.ink900),
+                  ),
                 ),
               ),
-
-              const SizedBox(height: 8),
-
+              const SizedBox(height: AppSpacing.x5),
+              Semantics(
+                header: true,
+                child: Text('퀴즈 완료', style: textTheme.headlineSmall),
+              ),
+              const SizedBox(height: AppSpacing.x2),
               Text(
-                '$selectedQuizType 퀴즈를 완료했습니다',
-                style: const TextStyle(fontSize: AppTextSize.body, color: AppColors.ink500),
+                '$_quizTitle를 마쳤어요',
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium,
               ),
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.x4),
 
-        const SizedBox(height: 20),
-
-        // Stats cards
+        // 통계 3칸
         Row(
           children: [
             Expanded(
-              child: _buildStatCard(
-                '$correctAnswers',
-                '정답',
-                AppColors.successFg,
-              ),
+              child: _buildStatCard('$correctAnswers/$totalQuestions', '정답'),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                '${accuracy.toInt()}%',
-                '정확도',
-                AppColors.primary600,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                '${minutes}분${seconds}초',
-                '평균 시간',
-                AppColors.accent700,
-              ),
-            ),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(child: _buildStatCard('${accuracy.toInt()}%', '정확도')),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(child: _buildStatCard(timeText, '소요 시간')),
           ],
         ),
+        const SizedBox(height: AppSpacing.x4),
 
-        const SizedBox(height: 24),
-
-        // Detailed results
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: AppShadows.card,
-          ),
+        AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '상세 결과',
-                style: TextStyle(
-                  fontSize: AppTextSize.titleSm,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.ink900,
-                ),
-              ),
-              const SizedBox(height: 16),
+              Text('상세 결과', style: textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.x4),
               _buildResultItem('총 문제 수', '$totalQuestions개'),
               _buildResultItem('정답 수', '$correctAnswers개'),
-              _buildResultItem('오답 수', '${totalQuestions - correctAnswers}개'),
+              _buildResultItem(
+                '오답·건너뜀',
+                '${totalQuestions - correctAnswers}개',
+              ),
               _buildResultItem('정확도', '${accuracy.toInt()}%'),
-              _buildResultItem('소요 시간', '${minutes}분 ${seconds}초'),
+              _buildResultItem('소요 시간', timeText, last: true),
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.x6),
 
-        const SizedBox(height: 24),
-
-        // Action buttons
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: OutlinedButton.icon(
                 onPressed: () async {
                   // 같은 모드로 퀴즈 다시 시작
-                  String currentMode = selectedQuizType;
+                  final currentMode = selectedQuizType;
                   setState(() {
                     showQuizResult = false;
                     currentQuestionIndex = 0;
@@ -3247,33 +3172,15 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   // 백엔드에서 새로운 퀴즈 문제 생성
                   await _startQuizWithBackend(currentMode);
                 },
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  side: const BorderSide(color: AppColors.border),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.refresh, size: 18, color: AppColors.ink500),
-                    SizedBox(width: 6),
-                    Text(
-                      '다시 하기',
-                      style: TextStyle(fontSize: AppTextSize.bodySm, color: AppColors.ink500),
-                    ),
-                  ],
-                ),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('다시 하기'),
               ),
             ),
-
-            const SizedBox(width: 12),
-
+            const SizedBox(width: AppSpacing.x3),
             Expanded(
-              child: ElevatedButton(
+              child: FilledButton.icon(
                 onPressed: () {
-                  // 퀴즈 모드 선택 화면으로 돌아가기
+                  // 퀴즈 고르기 화면으로 돌아가기
                   setState(() {
                     showQuizResult = false;
                     selectedQuizType = '';
@@ -3282,27 +3189,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                     totalTimeSpent = 0;
                     isQuizStarted = false;
                     _shuffledQuizData.clear();
-                    // 퀴즈 모드 선택 화면으로 돌아감
                   });
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.ink900,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.play_arrow, size: 18, color: Colors.white),
-                    SizedBox(width: 6),
-                    Text(
-                      '새 퀴즈',
-                      style: TextStyle(fontSize: AppTextSize.bodySm, color: Colors.white),
-                    ),
-                  ],
-                ),
+                icon: const Icon(Icons.apps_rounded),
+                label: const Text('다른 퀴즈'),
               ),
             ),
           ],
@@ -3311,372 +3201,281 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     );
   }
 
-  Widget _buildStatCard(String value, String label, Color color) {
-    return Container(
-      height: 100, // 고정 높이 설정
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center, // 중앙 정렬
-        children: [
-          Flexible(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: AppTextSize.titleSm, // 폰트 크기 조정 (24 → 20)
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1, // 한 줄로 제한
-              overflow: TextOverflow.ellipsis, // 넘치면 ... 표시
+  Widget _buildStatCard(String value, String label) {
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      label: label,
+      value: value,
+      excludeSemantics: true,
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.x3,
+          vertical: AppSpacing.x4,
+        ),
+        child: Column(
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(value, style: textTheme.titleMedium),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(fontSize: AppTextSize.caption, color: color.withValues(alpha: 0.8)),
-            textAlign: TextAlign.center,
-          ),
+            const SizedBox(height: AppSpacing.x1),
+            Text(label, style: textTheme.labelSmall),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResultItem(String label, String value, {bool last = false}) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: EdgeInsets.only(bottom: last ? 0 : AppSpacing.x3),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: textTheme.bodySmall)),
+          Text(value, style: textTheme.labelLarge),
         ],
       ),
     );
   }
 
-  Widget _buildResultItem(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: AppTextSize.bodySm, color: AppColors.ink500),
-          ),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: AppTextSize.bodySm,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  // ---- 퀴즈 진행 ----
 
   Widget _buildQuizScreen() {
+    final textTheme = Theme.of(context).textTheme;
+    final status = context.status;
+    final correct = showCorrectAnswer && isAnswerCorrect;
+    final total = totalQuestions == 0 ? 1 : totalQuestions;
+    final timeTotal = isSequentialQuiz ? 30 : 25;
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Quiz header with progress and timer
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: AppShadows.card,
-          ),
-          child: Column(
+        // 진행도 + 남은 시간
+        AppCard(
+          child: Row(
             children: [
-              // Progress and timer row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '문제 ${currentQuestionIndex + 1} / $totalQuestions',
-                    style: const TextStyle(
-                      fontSize: AppTextSize.body,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.ink900,
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.timer_outlined,
-                        size: 18,
-                        color: timeRemaining <= 5
-                            ? AppColors.errorFg
-                            : AppColors.ink500,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${timeRemaining}초',
-                        style: TextStyle(
-                          fontSize: AppTextSize.bodySm,
-                          color: timeRemaining <= 5
-                              ? AppColors.errorFg
-                              : AppColors.ink500,
-                          fontWeight: timeRemaining <= 5
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 16),
-
-              // Progress bar
-              Container(
-                width: double.infinity,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: (currentQuestionIndex + 1) / totalQuestions,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.ink900,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
+              Expanded(
+                child: ProgressBarLabeled(
+                  label: _quizTitle,
+                  value: (currentQuestionIndex + 1) / total,
+                  valueLabel: '${currentQuestionIndex + 1}/$totalQuestions',
                 ),
               ),
+              const SizedBox(width: AppSpacing.x5),
+              TimerRing(remaining: timeRemaining, total: timeTotal),
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.x3),
 
-        const SizedBox(height: 12),
-
-        // Question card
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-          decoration: BoxDecoration(
-            color: showCorrectAnswer && isAnswerCorrect
-                ? AppColors.successBg
-                : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: showCorrectAnswer && isAnswerCorrect
-                ? Border.all(color: AppColors.successFg, width: 2)
-                : null,
-            boxShadow: AppShadows.card,
+        // 시간 초과 배너(1.5초)
+        if (_quizTimeoutAnswer != null) ...[
+          StatusBanner(
+            status: AppStatus.warning,
+            icon: Icons.timer_off_outlined,
+            title: '시간 초과',
+            message: '정답은 $_quizTimeoutAnswer',
           ),
-          child: Column(
-            children: [
-              // 정답 표시
-              if (showCorrectAnswer && isAnswerCorrect) ...[
-                Column(
-                  children: [
-                    const SizedBox(height: 16),
-                    const Text(
-                      '퀴즈 완료',
-                      style: TextStyle(
-                        fontSize: AppTextSize.bodySm,
-                        color: AppColors.ink500,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.successFg,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.check_circle,
-                            color: Colors.white,
-                            size: 24,
-                          ),
-                          SizedBox(width: 12),
-                          Text(
-                            '정답입니다! 🎉',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: AppTextSize.titleSm,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      '다음 문제로 이동합니다...',
-                      style: TextStyle(
-                        fontSize: AppTextSize.body,
-                        color: AppColors.successFg,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                // 기존 퀴즈 표시
-                Builder(
-                  builder: (context) {
-                    final currentQuestion = _getCurrentQuestion();
-                    if (currentQuestion == null) {
-                      return const Text(
-                        '문제를 불러오는 중...',
-                        style: TextStyle(
-                          fontSize: AppTextSize.body,
-                          color: AppColors.ink500,
-                        ),
-                      );
-                    }
+          const SizedBox(height: AppSpacing.x3),
+        ],
 
-                    return Column(
-                      children: [
-                        Text(
-                          currentQuestion['type']!,
-                          style: const TextStyle(
-                            fontSize: AppTextSize.bodySm,
-                            color: AppColors.ink500,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          currentQuestion['question']!,
-                          style: const TextStyle(
-                            fontSize: AppTextSize.glyphSm,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.ink900,
-                          ),
-                        ),
-                        
-                        // 자모 진행 상황 표시 (모든 퀴즈)
-                        if (_currentJamoSequence != null && _currentJamoSequence!.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          _buildJamoProgressRow(),
-                          const SizedBox(height: 8),
-                        ] else ...[
-                          const SizedBox(height: 8),
-                        ],
-                        
-                        Text(
-                          showCorrectAnswer && isAnswerCorrect
-                              ? '정답을 맞혔습니다! 다음 문제로 이동합니다...'
-                              : _getQuizDescription(currentQuestion),
-                          style: TextStyle(
-                            fontSize: AppTextSize.body,
-                            color: showCorrectAnswer && isAnswerCorrect
-                                ? AppColors.successFg
-                                : AppColors.ink700,
-                            fontWeight: showCorrectAnswer && isAnswerCorrect
-                                ? FontWeight.w600
-                                : FontWeight.normal,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ],
+        // 문제 카드
+        AppCard(
+          color: correct ? status.successContainer : null,
+          borderColor: correct ? status.success : null,
+          borderWidth: correct ? 2 : 1,
+          padding: const EdgeInsets.all(AppSpacing.x6),
+          child: AnimatedSwitcher(
+            duration: AppMotion.of(context, AppMotion.normal),
+            child: correct
+                ? _buildQuizCorrect(textTheme, status)
+                : _buildQuizQuestion(textTheme),
           ),
         ),
       ],
     );
   }
 
+  Widget _buildQuizCorrect(TextTheme textTheme, AppStatusColors status) {
+    return Semantics(
+      key: const ValueKey('correct'),
+      container: true,
+      liveRegion: true,
+      child: Column(
+        children: [
+          Icon(
+            Icons.check_circle_rounded,
+            size: 56,
+            color: status.success,
+            semanticLabel: '정답',
+          ),
+          const SizedBox(height: AppSpacing.x3),
+          Text(
+            '정답이에요',
+            style: textTheme.titleLarge?.copyWith(
+              color: status.onSuccessContainer,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x1),
+          Text(
+            '다음 문제로 넘어가요',
+            style: textTheme.bodyMedium?.copyWith(
+              color: status.onSuccessContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuizQuestion(TextTheme textTheme) {
+    final currentQuestion = _getCurrentQuestion();
+    if (currentQuestion == null) {
+      return Text(
+        '문제를 불러오고 있어요',
+        key: const ValueKey('loading'),
+        textAlign: TextAlign.center,
+        style: textTheme.bodyMedium,
+      );
+    }
+
+    final hasJamo =
+        _currentJamoSequence != null && _currentJamoSequence!.isNotEmpty;
+
+    return Column(
+      key: ValueKey('q$currentQuestionIndex'),
+      children: [
+        Text(currentQuestion['type']!, style: textTheme.labelSmall),
+        const SizedBox(height: AppSpacing.x1),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(currentQuestion['question']!, style: textTheme.displayMedium),
+        ),
+        if (hasJamo) ...[
+          const SizedBox(height: AppSpacing.x3),
+          _buildJamoProgressRow(),
+        ],
+        const SizedBox(height: AppSpacing.x4),
+        Text(
+          _getQuizDescription(currentQuestion),
+          textAlign: TextAlign.center,
+          style: textTheme.bodyMedium,
+        ),
+        // 오답은 에러로 띄우지 않는다. 계속 인식 중이라는 은은한 표시만 한다.
+        if (isCameraOn) ...[
+          const SizedBox(height: AppSpacing.x3),
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.hourglass_empty_rounded,
+                  size: 16,
+                  color: AppColors.ink500,
+                ),
+                const SizedBox(width: AppSpacing.x1),
+                Flexible(
+                  child: Text(
+                    currentRecognition.isEmpty
+                        ? '아직 인식되지 않았어요'
+                        : '아직 인식되지 않았어요 · 지금 인식: $currentRecognition',
+                    style: textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // 카메라 아래 퀴즈 버튼: 그만하기(보조, 확인 다이얼로그) / 건너뛰기(primary 외곽선)
+  Widget _buildQuizActionBar() {
+    return Row(
+      children: [
+        Expanded(
+          child: TextButton.icon(
+            onPressed: _confirmStopQuiz,
+            style: TextButton.styleFrom(foregroundColor: AppColors.ink700),
+            icon: const Icon(Icons.stop_circle_outlined),
+            label: const Text('그만하기'),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.x3),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: _skipCurrentProblem,
+            icon: const Icon(Icons.skip_next_rounded),
+            label: const Text('건너뛰기'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _confirmStopQuiz() async {
+    final stop = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('퀴즈를 그만할까요?'),
+        content: const Text('지금까지 푼 결과는 저장되지 않아요.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('계속 풀기'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.errorFg),
+            child: const Text('그만하기'),
+          ),
+        ],
+      ),
+    );
+    if (stop != true || !mounted) return;
+
+    _correctAnswerTimer?.cancel();
+    setState(() {
+      isQuizStarted = false;
+      showQuizResult = false;
+      selectedQuizType = '';
+      currentQuestionIndex = 0;
+      correctAnswers = 0;
+      showCorrectAnswer = false;
+      isAnswerCorrect = false;
+      _stopTimer();
+    });
+    AppFeedback.info(context, '퀴즈를 그만했어요');
+  }
+
+  // ---- 퀴즈 고르기 ----
+
   Widget _buildQuizModeContent() {
     return Column(children: [_buildQuizTypeButtons()]);
   }
 
   Widget _buildQuizTypeButtons() {
+    final textTheme = Theme.of(context).textTheme;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 퀴즈 모드 선택 헤더
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.gradientStart, AppColors.gradientEnd],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.quiz, color: Colors.white, size: 20),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '퀴즈 모드 선택',
-                      style: TextStyle(
-                        fontSize: AppTextSize.titleSm,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      '원하는 난이도를 선택하여 수어 퀴즈에 도전해보세요',
-                      style: TextStyle(fontSize: AppTextSize.caption, color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        Semantics(
+          header: true,
+          child: Text('퀴즈 고르기', style: textTheme.headlineSmall),
         ),
-
-        const SizedBox(height: 16),
-
-        // 퀴즈 타입 카드들
-        _buildQuizTypeCard(
-          '낱말퀴즈',
-          '40개 문제',
-          '한국어 자음과 모음 랜덤퀴즈',
-          'Tr',
-          AppColors.primary700,
-        ),
-        const SizedBox(height: 12),
-        _buildQuizTypeCard(
-          '초급',
-          '10개 문제',
-          '받침 없는 글자 (자음 + 모음)',
-          '1',
-          AppColors.successFg,
-        ),
-        const SizedBox(height: 12),
-        _buildQuizTypeCard(
-          '중급',
-          '5개 문제',
-          '받침 있는 글자 (자음 + 모음 + 받침)',
-          '2',
-          AppColors.primary600,
-        ),
-        const SizedBox(height: 12),
-        _buildQuizTypeCard(
-          '고급',
-          '5개 문제',
-          '복합 모음이 포함된 글자',
-          '3',
-          AppColors.errorFg,
-        ),
+        const SizedBox(height: AppSpacing.x1),
+        Text('난이도를 골라 수어 퀴즈에 도전해 보세요', style: textTheme.bodySmall),
+        const SizedBox(height: AppSpacing.x5),
+        _buildQuizTypeCard('낱말퀴즈', '40개 문제', '한국어 자음과 모음 랜덤 퀴즈', 'ㄱ'),
+        const SizedBox(height: AppSpacing.x3),
+        _buildQuizTypeCard('초급', '10개 문제', '받침 없는 글자 (자음 + 모음)', '1'),
+        const SizedBox(height: AppSpacing.x3),
+        _buildQuizTypeCard('중급', '5개 문제', '받침 있는 글자 (자음 + 모음 + 받침)', '2'),
+        const SizedBox(height: AppSpacing.x3),
+        _buildQuizTypeCard('고급', '5개 문제', '복합 모음이 포함된 글자', '3'),
       ],
     );
   }
@@ -3685,80 +3484,56 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     String type,
     String problemCount,
     String description,
-    String icon,
-    Color color,
+    String badge,
   ) {
-    return GestureDetector(
-      onTap: () async {
+    final textTheme = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      label: '$type, $problemCount, $description',
+      excludeSemantics: true,
+      child: AppCard(
         // 백엔드에서 퀴즈 문제 생성
-        await _startQuizWithBackend(type);
-      },
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: AppShadows.card,
-        ),
+        onTap: () => _startQuizWithBackend(type),
+        padding: const EdgeInsets.all(AppSpacing.x4),
         child: Row(
           children: [
-            // 아이콘 부분
             Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
+              width: AppSizes.minTouch,
+              height: AppSizes.minTouch,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: AppColors.primary50,
+                borderRadius: AppRadius.buttonAll,
               ),
-              child: Center(
-                child: Text(
-                  icon,
-                  style: TextStyle(
-                    fontSize: AppTextSize.titleSm,
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                  ),
-                ),
+              child: Text(
+                badge,
+                style: textTheme.titleMedium
+                    ?.copyWith(color: AppColors.primary700),
               ),
             ),
-            const SizedBox(width: 16),
-            // 텍스트 부분
+            const SizedBox(width: AppSpacing.x4),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: AppSpacing.x2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        type,
-                        style: const TextStyle(
-                          fontSize: AppTextSize.body,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.ink900,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
+                      Text(type, style: textTheme.titleMedium),
                       Text(
                         problemCount,
-                        style: TextStyle(
-                          fontSize: AppTextSize.caption,
-                          color: color,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: textTheme.labelSmall
+                            ?.copyWith(color: AppColors.primary700),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: const TextStyle(
-                      fontSize: AppTextSize.caption,
-                      color: AppColors.ink500,
-                    ),
-                  ),
+                  const SizedBox(height: AppSpacing.x1),
+                  Text(description, style: textTheme.bodySmall),
                 ],
               ),
             ),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.ink500),
           ],
         ),
       ),
@@ -3912,6 +3687,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   // 퀴즈 모드 스킵 처리 (백엔드 API 연동)
   void _handleSkipQuiz() async {
+    // 시간 초과 배너나 정답 표시 중에는 이미 다음 문제로 넘어가는 중이다
+    if (_quizTimeoutAnswer != null || showCorrectAnswer) return;
     final currentQuestion = _getCurrentQuestion();
     if (currentQuestion != null) {
       final skippedAnswer = currentQuestion['question'] ?? '';
@@ -3944,14 +3721,13 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         _skippedItems.add(skippedAnswer);
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('"$skippedAnswer" 문제를 스킵했습니다'),
-          backgroundColor: AppColors.warningFg,
-          duration: const Duration(seconds: 1),
-        ),
-      );
+      if (!mounted) return;
+      AppFeedback.info(context, '"$skippedAnswer" 문제를 건너뛰었어요');
 
+      // 서버 응답을 기다리는 사이 시간 초과·정답으로 이미 넘어가고 있으면 두 번 넘기지 않는다
+      if (_quizTimeoutAnswer != null || showCorrectAnswer || !isQuizStarted) {
+        return;
+      }
       _nextQuestion();
     }
   }
@@ -4069,14 +3845,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       if (_shuffledQuizData.isNotEmpty) {
         _prepareJamoSequence();
       }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('백엔드에서 ${problems.length}개 문제를 불러왔습니다'),
-          backgroundColor: AppColors.successFg,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      print('✅ 백엔드에서 ${problems.length}개 문제를 불러옴');
     } catch (e) {
       print('❌ 백엔드 퀴즈 시작 실패: $e');
 
@@ -4108,13 +3877,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
       _startTimer();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('백엔드 연결 실패, 로컬 데이터로 퀴즈를 시작합니다'),
-          backgroundColor: AppColors.warningFg,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      if (mounted) {
+        AppFeedback.info(context, '서버에 연결하지 못해 기본 문제로 시작해요');
+      }
     }
   }
 
@@ -4176,14 +3941,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         // 다음 자모 안내
         final nextJamo = _currentJamoSequence![_currentJamoIndex];
         print('➡️ 다음 자모: $nextJamo');
-        
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('정답! 다음: "$nextJamo" 수어를 표현해주세요'),
-            backgroundColor: AppColors.successFg,
-            duration: const Duration(seconds: 1),
-          ),
-        );
+
+        // 화면 안 JamoChip(✓)과 안내 문구가 바뀌므로 SnackBar 대신 진동만 준다
+        AppHaptics.forStatus(AppStatus.success);
         return false; // 아직 진행 중
       }
     } else {
@@ -4200,7 +3960,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     });
   }
 
-  /// 자모 진행 상황 표시 (여러 줄 지원)
+  /// 자모 진행 상황 표시 (여러 줄 지원). 완료 ✓ / 현재(외곽선) / 대기를 JamoChip으로 구분한다.
   Widget _buildJamoProgressRow() {
     if (_currentJamoSequence == null || _currentJamoSequence!.isEmpty) {
       return const SizedBox.shrink();
@@ -4208,45 +3968,15 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
     return Wrap(
       alignment: WrapAlignment.center,
-      spacing: 8.0, // 가로 간격
-      runSpacing: 8.0, // 세로 간격 (줄바꿈 시)
+      spacing: AppSpacing.x2,
+      runSpacing: AppSpacing.x2,
       children: List.generate(_currentJamoSequence!.length, (index) {
-        final isCompleted = index < _currentJamoIndex;
-        final isCurrent = index == _currentJamoIndex;
-        
-        Color backgroundColor;
-        Color textColor;
-        String displayText = _currentJamoSequence![index];
-        
-        if (isCompleted) {
-          backgroundColor = AppColors.primary600; // 파란색 (완료)
-          textColor = Colors.white;
-        } else if (isCurrent) {
-          backgroundColor = AppColors.primary600; // 파란색 (현재)
-          textColor = Colors.white;
-        } else {
-          backgroundColor = AppColors.border; // 회색 (대기)
-          textColor = AppColors.ink500;
-        }
-        
-        return Container(
-          width: 50,
-          height: 50,
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Center(
-            child: Text(
-              displayText,
-              style: TextStyle(
-                fontSize: AppTextSize.titleSm,
-                fontWeight: FontWeight.bold,
-                color: textColor,
-              ),
-            ),
-          ),
-        );
+        final state = index < _currentJamoIndex
+            ? JamoState.done
+            : index == _currentJamoIndex
+                ? JamoState.current
+                : JamoState.pending;
+        return JamoChip(jamo: _currentJamoSequence![index], state: state);
       }),
     );
   }
