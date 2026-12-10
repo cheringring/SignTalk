@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -16,10 +17,14 @@ import 'screens/auth_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/my_page_screen.dart';
 import 'services/recognition_service.dart';
+import 'services/device_frame_packer.dart';
 import 'theme/app_theme.dart';
 import 'widgets/widgets.dart';
+import 'config/server_config.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ServerConfig.load(); // 실기기용 서버 주소 (로그인 화면에서 설정)
   runApp(const SignTalkApp());
 }
 
@@ -130,7 +135,15 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   String currentRecognition = '';
   String recognitionString = '';
   Timer? _recognitionTimer;
-  Timer? _sequenceAnalysisTimer; // 시퀀스 분석용 타이머
+  Timer? _sequenceAnalysisTimer; // 시퀀스 분석용 타이머 (예전 서버용)
+  // 서버가 확정한 글자(commit) 중 마지막으로 처리한 id. null이면 아직 기준점이 없다.
+  int? _lastCommitId;
+  bool _isFetchingRecognition = false; // 폴링 요청이 겹치지 않게 한다
+  // 디바이스 카메라: 기기 세션 id, 보낼 프레임, 마지막으로 쌓은 시각, 응답한 서버 주소
+  String? _deviceSessionId;
+  final List<Map<String, dynamic>> _pendingDeviceFrames = [];
+  int _lastDeviceFrameMs = 0;
+  String? _deviceServerUrl;
   String? _lastAnalyzedTarget; // 마지막 분석 목표
 
   // 진도 관련 상태
@@ -839,6 +852,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   // 시퀀스 분석 시작 (주기적 호출)
   void _startSequenceAnalysis(String targetSign) {
+    // 예전 서버(commits 없음)용. 새 서버는 서버 스트림·디바이스 카메라 모두
+    // 인식 결과 응답(?target= / target)의 analysis를 쓰므로 이 타이머를 켜지 않는다.
     print('🎬 시퀀스 분석 타이머 시작: $targetSign');
     
     // 기존 타이머 중지
@@ -880,66 +895,6 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     _sequenceAnalysisTimer = null;
   }
 
-  // 퀴즈 모드용 손모양 분석 및 정답 체크
-  Future<void> _analyzeHandShapeForQuiz() async {
-    if (!isQuizStarted || currentRecognition.isEmpty) return;
-
-    try {
-      // 현재 문제 가져오기
-      final currentQuestion = _getCurrentQuestion();
-      if (currentQuestion == null) return;
-
-      final targetSign = currentQuestion['question'] ?? '';
-      if (targetSign.isEmpty) return;
-
-      // 복합모음/쌍자음 리스트
-      const sequenceSigns = ['ㄲ', 'ㄸ', 'ㅃ', 'ㅆ', 'ㅉ', 'ㅘ', 'ㅙ', 'ㅝ', 'ㅞ'];
-
-      // 시퀀스 사인인 경우 백엔드 분석 필요
-      if (sequenceSigns.contains(targetSign)) {
-        final result = await RecognitionService.analyzeHandShape(
-          targetSign: targetSign,
-          language: 'ksl',
-          imageData: null,
-        );
-
-        if (result['success']) {
-          final analysis = result['analysis'];
-          final isCorrect = analysis['is_correct'] == true;
-          final accuracy = analysis['accuracy'] ?? 0.0;
-
-          // 정답 조건: 정확도 80% 이상
-          if (isCorrect && accuracy >= 80.0) {
-            _handleCorrectAnswer();
-          }
-        }
-      } else {
-        // 일반 자모: 정적 모델 인식 결과로 판단
-        if (currentRecognition == targetSign) {
-          _handleCorrectAnswer();
-        }
-      }
-    } catch (e) {
-      print('퀴즈 손모양 분석 실패: $e');
-    }
-  }
-
-  // 정답 처리
-  void _handleCorrectAnswer() {
-    if (showCorrectAnswer) return; // 이미 정답 처리됨
-
-    setState(() {
-      showCorrectAnswer = true;
-      isAnswerCorrect = true;
-      correctAnswers++;
-    });
-
-    // 2초 후 다음 문제로
-    _correctAnswerTimer?.cancel();
-    _correctAnswerTimer = Timer(const Duration(seconds: 2), () {
-      _nextQuestion();
-    });
-  }
 
   // 학습 세션 시작
   Future<void> _startLearningSession() async {
@@ -1057,25 +1012,30 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     return 'assets/images/${learningSequence[step]}.jpg';
   }
 
-  // 학습 진도 체크 및 업데이트
-  void _checkLearningProgress() {
+  // 학습 진도 체크 및 업데이트.
+  // committed: 서버가 확정한 글자. 주면 쌍자음·복합모음도 이 글자로만 판정한다.
+  void _checkLearningProgress({String? committed}) {
     if (!isLearningMode || !_inLesson || _levelSheetOpen) return;
 
-    // 쿨다운 체크 (3초 이내 중복 처리 방지)
-    if (lastProgressUpdate != null &&
+    // 쿨다운 체크 (3초 이내 중복 처리 방지).
+    // 확정 글자는 한 번만 오므로 쿨다운을 두면 빨리 친 다음 글자를 버리게 된다.
+    if (committed == null &&
+        lastProgressUpdate != null &&
         DateTime.now().difference(lastProgressUpdate!).inSeconds < 3) {
       return;
     }
 
     String currentTarget = getCurrentLearningCharacter();
-    
+
     // 복합모음/쌍자음 리스트
     const sequenceSigns = ['ㄲ', 'ㄸ', 'ㅃ', 'ㅆ', 'ㅉ', 'ㅘ', 'ㅙ', 'ㅝ', 'ㅞ'];
-    
+
     // 복합모음/쌍자음인 경우 손모양 분석 결과로 판단
     bool isCorrect = false;
-    
-    if (sequenceSigns.contains(currentTarget)) {
+
+    if (committed != null) {
+      isCorrect = committed == currentTarget;
+    } else if (sequenceSigns.contains(currentTarget)) {
       // 복합모음/쌍자음: 백엔드 분석 결과로 판단
       if (handAnalysis != null) {
         String? predictedSign = handAnalysis!['predicted_sign'];
@@ -1444,12 +1404,23 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final expanded = AppBreakpoints.of(context) == WindowSize.expanded;
+    final windowSize = AppBreakpoints.of(context);
+    final expanded = windowSize == WindowSize.expanded;
+    // 본문 최대 폭: 넓은 화면은 2단이 들어갈 만큼, 중간 폭은 1단 카드가
+    // 너무 늘어나지 않을 만큼. 좁은 화면은 화면 폭 그대로다.
+    final double maxContentWidth = switch (windowSize) {
+      WindowSize.expanded => 1200,
+      WindowSize.medium => 720,
+      WindowSize.compact => double.infinity,
+    };
 
     // Main content area
     final content = Padding(
               padding: const EdgeInsets.all(16.0),
               child: SingleChildScrollView(
+                child: Center(
+                child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxContentWidth),
                 child: Column(
                   children: [
                     // Content based on mode
@@ -1457,18 +1428,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       // Quiz result screen
                       _buildQuizResultScreen(),
                     ] else if (isQuizStarted) ...[
-                      // Quiz screen (문제 먼저)
-                      _buildQuizScreen(),
-
-                      const SizedBox(height: 16),
-
-                      // Camera area (카메라 아래에)
-                      _buildCameraArea(),
-
-                      const SizedBox(height: 16),
-
-                      // 퀴즈 버튼(카메라 밑): 그만하기(보조) / 건너뛰기(외곽선)
-                      _buildQuizActionBar(),
+                      // 퀴즈 진행: 문제·카메라·버튼(그만하기 / 건너뛰기)
+                      _buildQuizSession(),
                     ] else if (isLearningMode) ...[
                       // Learning mode content (학습모드): 레벨 맵 또는 레슨 진행
                       if (_inLesson) _buildLessonView() else _buildLearningHome(),
@@ -1482,6 +1443,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
                     const SizedBox(height: 40),
                   ],
+                ),
+                ),
                 ),
               ),
             );
@@ -1617,7 +1580,10 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         color: Colors.white,
         boxShadow: AppShadows.card,
       ),
-      child: Row(
+      // 휴대폰 상태 표시줄·노치 아래로 내용을 내린다(흰 배경은 그 뒤까지 깐다).
+      child: SafeArea(
+        bottom: false,
+        child: Row(
         children: [
           // Logo (누르면 홈으로)
           Semantics(
@@ -1640,8 +1606,12 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   reviewLevelStep = null;
                 });
               },
+              // 마크 36 + 위아래 6 = 터치 영역 48px.
               child: const Padding(
-                padding: EdgeInsets.all(AppSpacing.x1),
+                padding: EdgeInsets.symmetric(
+                  horizontal: AppSpacing.x1,
+                  vertical: 6,
+                ),
                 child: BrandLogo(markSize: 36),
               ),
             ),
@@ -1652,6 +1622,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           // Login button
           _buildLoginButton(),
         ],
+      ),
       ),
     );
   }
@@ -1876,49 +1847,31 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           )
         : null;
 
-    // 카메라는 높이 제한(화면 55%) 때문에 열보다 좁아질 수 있다.
-    // 액션바가 카메라 오른쪽 끝에 맞도록 둘을 카메라 폭으로 묶는다.
-    final camera = LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = AppBreakpoints.of(context) == WindowSize.compact;
-        final aspect = compact ? 3 / 4 : 4 / 3;
-        final maxHeight = MediaQuery.sizeOf(context).height * 0.55;
-        final width = constraints.maxWidth.clamp(0.0, maxHeight * aspect);
-        return Center(
-          child: SizedBox(
-            width: width,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildCameraArea(),
-                if (hasTarget) ...[
-                  const SizedBox(height: AppSpacing.x3),
-                  _buildLearningActionBar(),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
+    final camera = _buildBoundCamera(
+      hasTarget ? _buildLearningActionBar() : null,
     );
 
     if (AppBreakpoints.of(context) == WindowSize.expanded) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(flex: 3, child: camera),
+          // 화면에서는 카메라가 왼쪽이지만, 스크린 리더는 목표 글자를 먼저 읽는다.
+          Expanded(flex: 3, child: _readingOrder(2, camera)),
           const SizedBox(width: AppSpacing.x6),
           Expanded(
             flex: 2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (targetCard != null) ...[
-                  targetCard,
-                  const SizedBox(height: AppSpacing.x4),
+            child: _readingOrder(
+              1,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (targetCard != null) ...[
+                    targetCard,
+                    const SizedBox(height: AppSpacing.x4),
+                  ],
+                  _buildRecognitionArea(),
                 ],
-                _buildRecognitionArea(),
-              ],
+              ),
             ),
           ),
         ],
@@ -1935,6 +1888,72 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         camera,
         const SizedBox(height: AppSpacing.x4),
         _buildRecognitionArea(),
+      ],
+    );
+  }
+
+  // 카메라는 높이 제한(화면 55%) 때문에 열보다 좁아질 수 있다.
+  // 아래 액션바가 카메라 양 끝에 맞도록 둘을 카메라 폭으로 묶는다.
+  // 학습 레슨과 퀴즈 진행이 같이 쓴다.
+  Widget _buildBoundCamera(Widget? actionBar) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = AppBreakpoints.of(context) == WindowSize.compact;
+        final aspect = compact ? 3 / 4 : 4 / 3;
+        final maxHeight = MediaQuery.sizeOf(context).height * 0.55;
+        final width = constraints.maxWidth.clamp(0.0, maxHeight * aspect);
+        return Center(
+          child: SizedBox(
+            width: width,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildCameraArea(),
+                if (actionBar != null) ...[
+                  const SizedBox(height: AppSpacing.x3),
+                  actionBar,
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // 2단 화면에서 스크린 리더가 읽는 순서를 정한다(작은 수가 먼저).
+  // 키보드 Tab 순서는 바꾸지 않는다. 오른쪽 열(문제·목표)에는 포커스 받을
+  // 요소가 없어서, 왼쪽 카메라 버튼부터 가는 기본 순서가 그대로 맞다.
+  Widget _readingOrder(double order, Widget child) {
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      sortKey: OrdinalSortKey(order),
+      child: child,
+    );
+  }
+
+  // 퀴즈 진행: 넓은 화면(840 이상)은 왼쪽 카메라 + 오른쪽 문제,
+  // 그보다 좁으면 문제 → 카메라 → 버튼 순서다.
+  Widget _buildQuizSession() {
+    final camera = _buildBoundCamera(_buildQuizActionBar());
+    if (AppBreakpoints.of(context) == WindowSize.expanded) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 스크린 리더는 문제(오른쪽)를 먼저, 카메라·버튼(왼쪽)을 나중에 읽는다.
+          Expanded(flex: 3, child: _readingOrder(2, camera)),
+          const SizedBox(width: AppSpacing.x6),
+          Expanded(flex: 2, child: _readingOrder(1, _buildQuizScreen())),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildQuizScreen(),
+        const SizedBox(height: AppSpacing.x4),
+        camera,
       ],
     );
   }
@@ -1989,102 +2008,119 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     }
   }
 
-  // 디바이스 카메라 인식 시작
+  // 디바이스 카메라 인식 시작.
+  // 사진을 2초마다 찍는 대신 카메라 이미지 스트림을 20fps로 솎아 150ms마다 묶어 보낸다.
+  // 서버는 기기마다 서버 카메라 스트림과 같은 인식기(쌍자음·복합모음, 글자 확정)를 돌린다.
   void _startDeviceCameraRecognition() {
-    if (!_isCameraInitialized || _cameraController == null) {
+    final controller = _cameraController;
+    if (!_isCameraInitialized || controller == null) {
       print('❌ 디바이스 카메라가 초기화되지 않았습니다');
       return;
     }
 
-    // 디바이스 카메라 사용 시 이미지 캡처 및 전송 시작
-    _startImageCaptureAndUpload();
+    _recognitionTimer?.cancel();
+    _deviceSessionId = 'dev_${DateTime.now().microsecondsSinceEpoch}';
+    _pendingDeviceFrames.clear();
+    _lastDeviceFrameMs = 0;
+    _lastCommitId = null; // 카메라를 켜기 전에 확정된 글자는 처리하지 않는다
+    if (!controller.value.isStreamingImages) {
+      controller.startImageStream(_onCameraImage);
+    }
+    _recognitionTimer = Timer.periodic(
+      const Duration(milliseconds: 150),
+      (_) => _flushDeviceFrames(),
+    );
     print('✅ 디바이스 카메라 인식 시작');
   }
 
-  // 이미지 캡처 및 업로드 시작
-  void _startImageCaptureAndUpload() {
-    _recognitionTimer?.cancel();
-    _recognitionTimer = Timer.periodic(const Duration(seconds: 2), (
-      timer,
-    ) async {
-      await _captureAndUploadImage();
-    });
+  // 디바이스 카메라 스트림 중지
+  void _stopDeviceCameraStream() {
+    final controller = _cameraController;
+    if (controller != null && controller.value.isStreamingImages) {
+      controller.stopImageStream();
+    }
+    _pendingDeviceFrames.clear();
   }
 
-  // 카메라 이미지 캡처 및 서버 업로드
-  Future<void> _captureAndUploadImage() async {
-    if (!_isCameraInitialized || _cameraController == null) {
+  // 카메라 프레임 한 장. 20fps(학습 데이터와 같은 간격)로 솎아 줄여 둔다.
+  void _onCameraImage(CameraImage image) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastDeviceFrameMs < 50) return;
+    _lastDeviceFrameMs = now;
+
+    final description = _cameraController?.description;
+    final isFront = description?.lensDirection == CameraLensDirection.front;
+    // 가로로 들어온 센서 이미지는 sensorOrientation만큼 시계 방향으로 돌려 세운다.
+    // 전면 카메라는 학습 데이터(웹캠 좌우 반전)와 맞추려고 좌우를 뒤집는다.
+    // 실기기에서 확인이 필요하다. 틀리면 서버 환경 변수 DEVICE_CAMERA_ROTATION·DEVICE_CAMERA_MIRROR로 강제한다.
+    final rotation = image.width > image.height
+        ? (description?.sensorOrientation ?? 0)
+        : 0;
+    final frame = DeviceFramePacker.pack(
+      image,
+      timestampMs: now,
+      rotation: rotation,
+      mirror: isFront,
+    );
+    if (frame == null) return;
+    _pendingDeviceFrames.add(frame);
+    // 서버가 느리면 오래된 프레임부터 버린다(1초 분량까지만 쌓는다)
+    if (_pendingDeviceFrames.length > 20) _pendingDeviceFrames.removeAt(0);
+  }
+
+  // 쌓인 프레임을 서버로 보내고, 응답(확정 글자·분석)을 서버 스트림과 같은 방식으로 반영한다.
+  Future<void> _flushDeviceFrames() async {
+    if (_isFetchingRecognition ||
+        _pendingDeviceFrames.isEmpty ||
+        _deviceSessionId == null) {
       return;
     }
+    _isFetchingRecognition = true;
+    final frames = List<Map<String, dynamic>>.of(_pendingDeviceFrames);
+    _pendingDeviceFrames.clear();
+    final target = isLearningMode && _inLesson
+        ? getCurrentLearningCharacter()
+        : '';
+    final body = jsonEncode({
+      'session': _deviceSessionId,
+      'frames': frames,
+      if (_lastCommitId != null) 'since': _lastCommitId,
+      if (target.isNotEmpty && target != '완료') 'target': target,
+    });
 
     try {
-      // 이미지 캡처
-      final XFile imageFile = await _cameraController!.takePicture();
-
-      // 서버로 이미지 업로드
-      await _uploadImageToServer(imageFile);
-    } catch (e) {
-      print('❌ 이미지 캡처 실패: $e');
-    }
-  }
-
-  // 서버로 이미지 업로드
-  Future<void> _uploadImageToServer(XFile imageFile) async {
-    try {
-      List<String> serverUrls = [
+      final serverUrls = <String>{
+        if (_deviceServerUrl != null) _deviceServerUrl!,
+        if (ServerConfig.url.isNotEmpty) ServerConfig.url, // 실기기 (config/server_config.dart)
         'http://127.0.0.1:5002', // USB 디버깅 (ADB 포트 포워딩)
         'http://192.168.45.98:5002', // WiFi 연결 (노트북 실제 IP)
         'http://10.0.2.2:5002', // 에뮬레이터용
         'http://localhost:5002', // USB 디버깅 대안
-      ];
-
-      for (String baseUrl in serverUrls) {
+      };
+      for (final baseUrl in serverUrls) {
         try {
-          var request = http.MultipartRequest(
-            'POST',
-            Uri.parse('$baseUrl/upload_image/$currentLanguage'),
-          );
-
-          // 이미지 파일 추가
-          request.files.add(
-            await http.MultipartFile.fromPath('image', imageFile.path),
-          );
-
-          var response = await request.send().timeout(
-            const Duration(seconds: 5),
-          );
-
+          final response = await http
+              .post(
+                Uri.parse('$baseUrl/api/recognition/frames/$currentLanguage'),
+                headers: {'Content-Type': 'application/json'},
+                body: body,
+              )
+              .timeout(const Duration(seconds: 2));
           if (response.statusCode == 200) {
-            String responseBody = await response.stream.bytesToString();
-            final data = jsonDecode(responseBody);
-
-            if (data['success']) {
-              setState(() {
-                currentRecognition = data['recognized_character'] ?? '';
-              });
-
-              // 퀴즈 모드일 때 정답 확인
-              if (isQuizStarted && currentRecognition.isNotEmpty) {
-                _checkQuizAnswer();
-              }
-
-              // 학습 모드일 때 손모양 분석 및 진도 체크
-              if (isLearningMode && currentRecognition.isNotEmpty) {
-                _analyzeHandShape();
-                _checkLearningProgress();
-              }
-            }
+            _deviceServerUrl = baseUrl;
+            _applyRecognitionResult(
+              jsonDecode(response.body) as Map<String, dynamic>,
+            );
             return;
           }
         } catch (e) {
-          print('❌ $baseUrl 이미지 업로드 실패: $e');
           continue;
         }
       }
-
-      print('❌ 모든 서버에 이미지 업로드 실패');
-    } catch (e) {
-      print('❌ 이미지 업로드 처리 실패: $e');
+      print('❌ 모든 서버에 프레임 전송 실패');
+      _deviceServerUrl = null;
+    } finally {
+      _isFetchingRecognition = false;
     }
   }
 
@@ -2100,6 +2136,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     if (mounted) setState(() => _streamUnreachable = false);
 
     List<String> serverUrls = [
+      if (ServerConfig.url.isNotEmpty) ServerConfig.url, // 실기기 (config/server_config.dart)
       'http://127.0.0.1:5002', // USB 디버깅 (ADB 포트 포워딩)
       'http://192.168.45.98:5002', // WiFi 연결 (노트북 실제 IP)
       'http://10.0.2.2:5002', // 에뮬레이터용
@@ -2132,10 +2169,13 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     if (mounted && isCameraOn) setState(() => _streamUnreachable = true);
   }
 
-  // 인식 결과 폴링 시작 (간격 최적화)
+  // 인식 결과 폴링 시작.
+  // 서버가 글자를 확정(commit)해 두므로 150ms마다 새로 확정된 글자만 받아 온다.
+  // (SSE·WebSocket 대신 폴링: Flutter 웹의 http 패키지는 응답을 스트리밍으로 읽지 못한다.)
   void _startRecognitionPolling() {
     _recognitionTimer?.cancel();
-    _recognitionTimer = Timer.periodic(const Duration(milliseconds: 1500), (
+    _lastCommitId = null; // 카메라를 켜기 전에 확정된 글자는 처리하지 않는다
+    _recognitionTimer = Timer.periodic(const Duration(milliseconds: 150), (
       timer,
     ) {
       _fetchRecognitionResult();
@@ -2145,6 +2185,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   // 인식 결과 폴링 중지
   void _stopRecognitionPolling() {
     _recognitionTimer?.cancel();
+    _stopDeviceCameraStream();
     setState(() {
       currentRecognition = '';
       recognitionString = '';
@@ -2153,143 +2194,137 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   // 백엔드에서 인식 결과 가져오기 (캐시된 URL 우선 사용)
   Future<void> _fetchRecognitionResult() async {
+    if (_isFetchingRecognition) return; // 150ms 간격이라 앞 요청이 끝나기 전에 다시 불릴 수 있다
+    _isFetchingRecognition = true;
     try {
-      // 이미 작동하는 URL이 있으면 우선 사용
-      if (workingStreamUrl.isNotEmpty) {
-        String baseUrl = workingStreamUrl.split('/video_feed')[0];
-        try {
-          // 🆕 새로운 API 먼저 시도
-          final response = await http
-              .get(
-                Uri.parse('$baseUrl/api/recognition/current/$currentLanguage'),
-              )
-              .timeout(const Duration(seconds: 1));
-
-          if (response.statusCode == 200) {
-            final data = jsonDecode(response.body);
-            setState(() {
-              currentRecognition = data['current_character'] ?? '';
-              recognitionString = data['accumulated_string'] ?? '';
-            });
-
-            // 퀴즈 모드일 때 손모양 분석 및 정답 확인
-            if (isQuizStarted && currentRecognition.isNotEmpty) {
-              _analyzeHandShapeForQuiz();
-            }
-
-            // 학습 모드일 때 손모양 분석 및 진도 체크
-            if (isLearningMode && currentRecognition.isNotEmpty) {
-              _analyzeHandShape();
-              _checkLearningProgress();
-            }
-            return;
-          }
-        } catch (e) {
-          // 새 API 실패 시 기존 API로 폴백
-          try {
-            final response = await http
-                .get(Uri.parse('$baseUrl/get_string/$currentLanguage'))
-                .timeout(const Duration(seconds: 1));
-
-            if (response.statusCode == 200) {
-              final data = jsonDecode(response.body);
-              setState(() {
-                currentRecognition = data['current'] ?? '';
-                recognitionString = data['string'] ?? '';
-              });
-
-              if (isQuizStarted && currentRecognition.isNotEmpty) {
-                _checkQuizAnswer();
-              }
-              if (isLearningMode && currentRecognition.isNotEmpty) {
-                _analyzeHandShape();
-                _checkLearningProgress();
-              }
-              return;
-            }
-          } catch (e2) {
-            print('❌ 캐시된 URL 실패: $e2');
-          }
-        }
-      }
-
-      // 캐시된 URL이 실패하면 모든 URL 시도
-      List<String> serverUrls = [
+      final cached = workingStreamUrl.isNotEmpty
+          ? workingStreamUrl.split('/video_feed')[0]
+          : null;
+      final serverUrls = <String>{
+        if (cached != null) cached,
+        if (ServerConfig.url.isNotEmpty) ServerConfig.url, // 실기기 (config/server_config.dart)
         'http://127.0.0.1:5002', // USB 디버깅 (ADB 포트 포워딩)
         'http://192.168.45.98:5002', // WiFi 연결 (노트북 실제 IP)
         'http://10.0.2.2:5002', // 에뮬레이터용
         'http://localhost:5002', // USB 디버깅 대안
-      ];
+      };
 
-      for (String baseUrl in serverUrls) {
-        try {
-          // 🆕 새로운 API 먼저 시도
-          final response = await http
-              .get(
-                Uri.parse('$baseUrl/api/recognition/current/$currentLanguage'),
-              )
-              .timeout(const Duration(seconds: 2));
-
-          if (response.statusCode == 200) {
-            final data = jsonDecode(response.body);
-            setState(() {
-              currentRecognition = data['current_character'] ?? '';
-              recognitionString = data['accumulated_string'] ?? '';
-            });
-
-            if (isQuizStarted && currentRecognition.isNotEmpty) {
-              _checkQuizAnswer();
-            }
-            if (isLearningMode && currentRecognition.isNotEmpty) {
-              _analyzeHandShape();
-              _checkLearningProgress();
-            }
-            return;
-          }
-        } catch (e) {
-          // 새 API 실패 시 기존 API로 폴백
-          try {
-            final response = await http
-                .get(Uri.parse('$baseUrl/get_string/$currentLanguage'))
-                .timeout(const Duration(seconds: 2));
-
-            if (response.statusCode == 200) {
-              final data = jsonDecode(response.body);
-              setState(() {
-                currentRecognition = data['current'] ?? '';
-                recognitionString = data['string'] ?? '';
-              });
-
-              if (isQuizStarted && currentRecognition.isNotEmpty) {
-                _checkQuizAnswer();
-              }
-              if (isLearningMode && currentRecognition.isNotEmpty) {
-                _analyzeHandShape();
-                _checkLearningProgress();
-              }
-              return;
-            }
-          } catch (e2) {
-            continue;
-          }
+      for (final baseUrl in serverUrls) {
+        final data = await _getRecognitionJson(
+          baseUrl,
+          Duration(seconds: baseUrl == cached ? 1 : 2),
+        );
+        if (data != null) {
+          _applyRecognitionResult(data);
+          return;
         }
       }
     } catch (e) {
       // 에러 무시 (연결 실패는 정상적인 상황)
+    } finally {
+      _isFetchingRecognition = false;
     }
   }
 
-  // 퀴즈 정답 확인
-  void _checkQuizAnswer() {
+  // 인식 결과 JSON. 새 API가 안 되면 예전 /get_string으로 받는다.
+  Future<Map<String, dynamic>?> _getRecognitionJson(
+    String baseUrl,
+    Duration timeout,
+  ) async {
+    final target = isLearningMode && _inLesson
+        ? getCurrentLearningCharacter()
+        : '';
+    final query = <String, String>{
+      if (_lastCommitId != null) 'since': '$_lastCommitId',
+      if (target.isNotEmpty && target != '완료') 'target': target,
+    };
+    try {
+      final uri = Uri.parse(
+        '$baseUrl/api/recognition/current/$currentLanguage',
+      ).replace(queryParameters: query.isEmpty ? null : query);
+      final response = await http.get(uri).timeout(timeout);
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      // 아래 예전 API로 다시 시도
+    }
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/get_string/$currentLanguage'))
+          .timeout(timeout);
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return {
+          'current_character': data['current'],
+          'accumulated_string': data['string'],
+        };
+      }
+    } catch (e) {
+      // 이 주소는 실패
+    }
+    return null;
+  }
+
+  // 인식 결과 반영. 정답 판정은 서버가 확정한 글자(commits)로만 한다.
+  // 같은 글자를 들고 있는 동안 여러 번 세지 않고, 폴링 사이에 확정된 글자도 놓치지 않는다.
+  void _applyRecognitionResult(Map<String, dynamic> data) {
+    if (!mounted || !isCameraOn) return;
+    final analysis = data['analysis'];
+    setState(() {
+      currentRecognition = data['current_character'] ?? '';
+      recognitionString = data['accumulated_string'] ?? '';
+      if (isLearningMode && analysis is Map<String, dynamic>) {
+        handAnalysis = analysis;
+      }
+    });
+
+    final commits = data['commits'];
+    if (commits is! List) {
+      // 예전 서버: 확정 글자가 없으니 지금 보이는 글자로 판정한다
+      if (isQuizStarted && currentRecognition.isNotEmpty) {
+        _checkQuizAnswer();
+      }
+      if (isLearningMode && currentRecognition.isNotEmpty) {
+        _analyzeHandShape();
+        _checkLearningProgress();
+      }
+      return;
+    }
+
+    final lastId = (data['last_commit_id'] as num?)?.toInt() ?? 0;
+    // 첫 응답이거나 서버가 다시 시작돼 id가 줄었으면 기준점만 잡는다
+    if (_lastCommitId == null || lastId < _lastCommitId!) {
+      _lastCommitId = lastId;
+      return;
+    }
+    for (final commit in commits) {
+      final id = (commit['id'] as num).toInt();
+      if (id <= _lastCommitId!) continue;
+      _lastCommitId = id;
+      _onLetterCommitted(commit['char'] as String);
+    }
+  }
+
+  // 서버가 글자 하나를 확정했을 때
+  void _onLetterCommitted(String letter) {
+    print('🔤 확정: $letter');
+    if (isQuizStarted) _checkQuizAnswer(letter);
+    if (isLearningMode) _checkLearningProgress(committed: letter);
+  }
+
+  // 퀴즈 정답 확인. letter는 서버가 확정한 글자(없으면 지금 보이는 글자).
+  void _checkQuizAnswer([String? letter]) {
     if (selectedQuizType.isEmpty ||
         showCorrectAnswer ||
         _quizTimeoutAnswer != null) {
       return;
     }
+    final recognized = letter ?? currentRecognition;
 
     if (isSequentialQuiz) {
       // 순차 인식 퀴즈 체크
-      _checkSequentialAnswer();
+      _checkSequentialAnswer(recognized);
     } else {
       // 기존 퀴즈 체크 + 자모 분해 처리
       final currentQuestion = _getCurrentQuestion();
@@ -2301,7 +2336,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       if (_currentJamoSequence != null) {
         
         // 자모 순서대로 인식 체크
-        bool isWordCompleted = _checkJamoSequence(currentRecognition);
+        bool isWordCompleted = _checkJamoSequence(recognized);
         
         if (isWordCompleted) {
           // 단어 완성! 정답 처리
@@ -2322,7 +2357,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         
       } else {
         // 2. 기존 방식 (자모 분해 실패 시)
-        if (currentRecognition == correctAnswer) {
+        if (recognized == correctAnswer) {
           // 정답!
           setState(() {
             showCorrectAnswer = true;
@@ -2342,13 +2377,13 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   }
 
   // 순차 인식 퀴즈 정답 체크
-  void _checkSequentialAnswer() {
+  void _checkSequentialAnswer(String recognized) {
     if (currentSequenceStep >= expectedSequence.length || isSequenceCompleted)
       return;
 
     String expectedChar = expectedSequence[currentSequenceStep];
 
-    if (currentRecognition == expectedChar) {
+    if (recognized == expectedChar) {
       setState(() {
         currentSequenceStep++;
       });
@@ -2438,12 +2473,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     final analysis = isCameraOn ? handAnalysis : null;
     final isCollecting = analysis?['collecting'] == true;
     final bufferSize = (analysis?['buffer_size'] as num?)?.toInt() ?? 0;
+    // 서버 스트림은 12프레임(20fps), 예전 이미지 분석은 5프레임을 모은다
+    final requiredFrames =
+        (analysis?['required_frames'] as num?)?.toInt() ?? 5;
 
     return RecognitionPanel(
       status: status,
       recognized: currentRecognition,
       target: hasTarget ? target : null,
       collectedFrames: isCollecting ? bufferSize : null,
+      requiredFrames: requiredFrames,
       accuracy: isCollecting
           ? null
           : (analysis?['accuracy'] as num?)?.toDouble(),
@@ -2510,15 +2549,18 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         final currentLevel = allDone ? 6 : _levelOfStep(completedCount);
         final textTheme = Theme.of(context).textTheme;
 
-        return Column(
+        final summary = _buildLearningSummaryCard(
+          loggedIn: authProvider.isLoggedIn,
+          completedCount: completedCount,
+        );
+
+        final levels = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildLearningSummaryCard(
-              loggedIn: authProvider.isLoggedIn,
-              completedCount: completedCount,
+            Semantics(
+              header: true,
+              child: Text('레벨', style: textTheme.titleMedium),
             ),
-            const SizedBox(height: AppSpacing.x6),
-            Text('레벨', style: textTheme.titleMedium),
             const SizedBox(height: AppSpacing.x3),
             for (int level = 1; level <= 5; level++) ...[
               Builder(builder: (context) {
@@ -2546,6 +2588,27 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               }),
               if (level < 5) const SizedBox(height: AppSpacing.x3),
             ],
+          ],
+        );
+
+        // 넓은 화면: 왼쪽 요약 카드 + 오른쪽 레벨 목록
+        if (AppBreakpoints.of(context) == WindowSize.expanded) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 2, child: summary),
+              const SizedBox(width: AppSpacing.x6),
+              Expanded(flex: 3, child: levels),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            summary,
+            const SizedBox(height: AppSpacing.x6),
+            levels,
           ],
         );
       },
@@ -2686,14 +2749,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       handAnalysis = null;
     });
     _startLearningSession();
-
-    // 현재 학습 문자가 시퀀스 사인이면 분석 시작
-    final currentChar = getCurrentLearningCharacter();
-    if (RecognitionService.isSequenceSign(currentChar)) {
-      Future.delayed(const Duration(milliseconds: 500), () {
-        if (mounted && _inLesson) _startSequenceAnalysis(currentChar);
-      });
-    }
+    // 쌍자음·복합모음 분석은 인식 결과 응답(analysis)에 함께 온다.
+    // 예전 서버(commits 없음)일 때만 _analyzeHandShape가 시퀀스 분석 타이머를 켠다.
   }
 
   // 레슨 닫기: 카메라와 분석을 멈추고 레벨 맵으로 돌아간다.
@@ -3427,6 +3484,16 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   Widget _buildQuizTypeButtons() {
     final textTheme = Theme.of(context).textTheme;
+    final cards = [
+      _buildQuizTypeCard('낱말퀴즈', '40개 문제', '한국어 자음과 모음 랜덤 퀴즈', 'ㄱ'),
+      _buildQuizTypeCard('초급', '10개 문제', '받침 없는 글자 (자음 + 모음)', '1'),
+      _buildQuizTypeCard('중급', '5개 문제', '받침 있는 글자 (자음 + 모음 + 받침)', '2'),
+      _buildQuizTypeCard('고급', '5개 문제', '복합 모음이 포함된 글자', '3'),
+    ];
+    // 넓은 화면은 2열. 한 줄의 두 카드는 높이를 맞춘다.
+    final columns =
+        AppBreakpoints.of(context) == WindowSize.expanded ? 2 : 1;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3437,13 +3504,26 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         const SizedBox(height: AppSpacing.x1),
         Text('난이도를 골라 수어 퀴즈에 도전해 보세요', style: textTheme.bodySmall),
         const SizedBox(height: AppSpacing.x5),
-        _buildQuizTypeCard('낱말퀴즈', '40개 문제', '한국어 자음과 모음 랜덤 퀴즈', 'ㄱ'),
-        const SizedBox(height: AppSpacing.x3),
-        _buildQuizTypeCard('초급', '10개 문제', '받침 없는 글자 (자음 + 모음)', '1'),
-        const SizedBox(height: AppSpacing.x3),
-        _buildQuizTypeCard('중급', '5개 문제', '받침 있는 글자 (자음 + 모음 + 받침)', '2'),
-        const SizedBox(height: AppSpacing.x3),
-        _buildQuizTypeCard('고급', '5개 문제', '복합 모음이 포함된 글자', '3'),
+        for (var i = 0; i < cards.length; i += columns) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.x3),
+          if (columns == 1)
+            cards[i]
+          else
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: cards[i]),
+                  const SizedBox(width: AppSpacing.x3),
+                  Expanded(
+                    child: i + 1 < cards.length
+                        ? cards[i + 1]
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ],
     );
   }

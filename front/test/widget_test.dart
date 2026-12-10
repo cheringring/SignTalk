@@ -65,6 +65,9 @@ final _screens = <String, (Widget, Future<void> Function(WidgetTester)?)>{
   'MyPage 퀴즈 통계': (
     const MyPageScreen(),
     (t) async {
+      // 글자 200%에서는 탭이 화면 아래로 밀려나므로 먼저 스크롤한다.
+      await t.ensureVisible(find.text('퀴즈 통계'));
+      await t.pump();
       await t.tap(find.text('퀴즈 통계'));
       await t.pump(const Duration(milliseconds: 600));
       expect(find.text('낱말퀴즈'), findsOneWidget);
@@ -87,8 +90,10 @@ Future<List<String>> _layoutErrors(
   WidgetTester tester,
   Widget screen,
   double width,
-  Future<void> Function(WidgetTester)? act,
-) async {
+  Future<void> Function(WidgetTester)? act, {
+  double textScale = 1.0,
+  Future<void> Function(WidgetTester)? check,
+}) async {
   final errors = <String>[];
   final previous = FlutterError.onError;
   FlutterError.onError = (details) {
@@ -115,6 +120,13 @@ Future<List<String>> _layoutErrors(
         child: MaterialApp(
           theme: AppTheme.light(),
           debugShowCheckedModeBanner: false,
+          // 시스템 글자 크기 설정(textScale)을 흉내 낸다.
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: screen,
         ),
       ),
@@ -122,6 +134,7 @@ Future<List<String>> _layoutErrors(
     await tester.pump(const Duration(milliseconds: 600));
     if (act != null) await act(tester);
     await tester.pump(const Duration(milliseconds: 600));
+    if (check != null) await check(tester);
 
     // 화면을 내려 타이머·컨트롤러를 정리한다.
     await tester.pumpWidget(const SizedBox.shrink());
@@ -154,5 +167,41 @@ void main() {
         expect(errors, isEmpty, reason: errors.toSet().join('\n'));
       });
     }
+  }
+
+  // 글자 크기 200%: 가장 좁은 폭과 가장 넓은 폭에서 본다.
+  for (final MapEntry(key: name, value: (screen, act)) in _screens.entries) {
+    for (final width in [360.0, 1280.0]) {
+      testWidgets('$name @${width.toInt()} 글자 200% 넘침 없음', (tester) async {
+        final errors = await _layoutErrors(
+          tester,
+          screen,
+          width,
+          act,
+          textScale: 2.0,
+        );
+        expect(errors, isEmpty, reason: errors.toSet().join('\n'));
+      });
+    }
+  }
+
+  // 접근성 가이드라인: 터치 영역 48px, 버튼 라벨.
+  // 글자 대비는 픽셀 표본이 한글에서 부정확해 test/theme/contrast_test.dart에서
+  // 토큰 조합을 계산으로 확인한다.
+  for (final MapEntry(key: name, value: (screen, act)) in _screens.entries) {
+    testWidgets('$name @360 접근성 가이드라인', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _layoutErrors(
+        tester,
+        screen,
+        360,
+        act,
+        check: (t) async {
+          await expectLater(t, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+        },
+      );
+      semantics.dispose();
+    });
   }
 }

@@ -21,6 +21,10 @@ instance/
 *.swp
 *.swo
 
+# 인식 평가용 사람 영상과 손 관절 좌표 (개인정보, 저장소에 올리지 않는다)
+ksl_model_train/eval_videos/
+ksl_model_train/eval_landmarks/
+
 # OS
 .DS_Store
 Thumbs.db

@@ -2,10 +2,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/server_config.dart';
 
 class ProgressService {
   // 다중 서버 주소 시도 시스템
-  static const List<String> _baseUrls = [
+  // 앱에서 서버 주소를 바꿀 수 있어서 const가 아닌 getter다
+  static List<String> get _baseUrls => [
+    if (ServerConfig.url.isNotEmpty) ServerConfig.url, // 실기기 (config/server_config.dart)
     'http://10.0.2.2:5002',      // 에뮬레이터용 (우선순위)
     'http://127.0.0.1:5002',     // USB 디버깅 (ADB 포트 포워딩)
     'http://192.168.45.98:5002', // WiFi 연결 (노트북 실제 IP)

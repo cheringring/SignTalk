@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/server_config.dart';
 import '../main.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
@@ -70,6 +71,57 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
+  // ───────────────────────── 서버 주소 ─────────────────────────
+
+  Future<void> _showServerUrlDialog() async {
+    final controller = TextEditingController(text: ServerConfig.url);
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('서버 주소'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('노트북에서 서버를 켜고, 같은 와이파이(또는 핫스팟)에 연결한 뒤 노트북 IP를 넣으세요.'),
+            const SizedBox(height: AppSpacing.x4),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                hintText: '예: 172.20.10.3 또는 http://172.20.10.3:5002',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('저장'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (saved == null || !mounted) return;
+    await ServerConfig.save(saved);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ServerConfig.url.isEmpty
+              ? '서버 주소를 지웠어요. 앱을 다시 켜 주세요.'
+              : '${ServerConfig.url} 로 저장했어요. 앱을 다시 켜 주세요.',
+        ),
+      ),
+    );
+  }
+
   // ───────────────────────── 레이아웃 ─────────────────────────
 
   @override
@@ -109,14 +161,23 @@ class _AuthScreenState extends State<AuthScreen> {
             horizontal: AppSpacing.x2,
             vertical: AppSpacing.x2,
           ),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton(
-              tooltip: '뒤로',
-              icon: const Icon(Icons.arrow_back_rounded),
-              color: AppColors.ink900,
-              onPressed: () => Navigator.maybePop(context),
-            ),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: '뒤로',
+                icon: const Icon(Icons.arrow_back_rounded),
+                color: AppColors.ink900,
+                onPressed: () => Navigator.maybePop(context),
+              ),
+              const Spacer(),
+              // 실기기에서 노트북 서버 주소를 넣는다 (config/server_config.dart)
+              IconButton(
+                tooltip: '서버 주소',
+                icon: const Icon(Icons.dns_rounded),
+                color: AppColors.ink500,
+                onPressed: _showServerUrlDialog,
+              ),
+            ],
           ),
         ),
         Expanded(

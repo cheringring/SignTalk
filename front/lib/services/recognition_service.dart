@@ -3,10 +3,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/server_config.dart';
 
 class RecognitionService {
   // 플랫폼별 서버 주소 목록
   static List<String> get serverUrls {
+    // 실기기: 앱의 서버 주소 설정 또는 --dart-define=SERVER_URL (config/server_config.dart)
+    if (ServerConfig.url.isNotEmpty) return [ServerConfig.url];
     if (kIsWeb) {
       return ['http://localhost:5002'];
     } else if (Platform.isAndroid) {

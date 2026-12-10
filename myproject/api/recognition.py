@@ -13,6 +13,7 @@ import os
 import base64
 from PIL import Image
 import io
+from api.live_recognizer import SEQ_LANDMARKS, WINDOW_FRAMES, window_features, pad_and_normalize
 
 recognition_bp = Blueprint('recognition', __name__)
 
@@ -202,7 +203,7 @@ def analyze_sequence_sign(image_data, target_sign, language, user_id):
         if user_id not in sequence_buffers:
             print(f"🆕 새 버퍼 생성: user_id={user_id}")
             sequence_buffers[user_id] = {
-                'buffer': deque(maxlen=seq_max_timesteps),
+                'buffer': deque(maxlen=WINDOW_FRAMES),  # 녹화 단위(16프레임)와 같은 길이
                 'prev_xy': {},
                 'target': target_sign,
                 'last_update': None
@@ -213,7 +214,7 @@ def analyze_sequence_sign(image_data, target_sign, language, user_id):
         # 목표가 바뀌면 버퍼 초기화 (중요!)
         if user_buffer.get('target') != target_sign:
             print(f"🔄 목표 변경: {user_buffer.get('target')} → {target_sign}, 버퍼 초기화")
-            user_buffer['buffer'] = deque(maxlen=seq_max_timesteps)  # 새 deque 생성
+            user_buffer['buffer'] = deque(maxlen=WINDOW_FRAMES)  # 새 deque 생성
             user_buffer['prev_xy'] = {}  # 새 dict 생성
             user_buffer['target'] = target_sign
             user_buffer['last_update'] = None
@@ -287,45 +288,13 @@ def analyze_sequence_sign(image_data, target_sign, language, user_id):
                 'error': '손이 감지되지 않았습니다'
             }
         
-        # 4. 손 랜드마크 추출 (wrist, index_tip만 사용)
-        hand_landmarks = results.multi_hand_landmarks[0]
-        lms = hand_landmarks.landmark
-        
-        # 사용할 랜드마크 (capture_sequence.py와 동일)
-        USE_LANDMARKS = {0: "wrist", 8: "index_tip"}
-        
-        frame_features = []
-        spd_sum_total = 0.0
-        
-        # 속도 계산
-        for lm_id in USE_LANDMARKS.keys():
-            lm = lms[lm_id]
-            x, y = float(lm.x), float(lm.y)
-            
-            dx = dy = 0.0
-            if lm_id in user_buffer['prev_xy']:
-                dx = x - user_buffer['prev_xy'][lm_id][0]
-                dy = y - user_buffer['prev_xy'][lm_id][1]
-            
-            spd = abs(dx) + abs(dy)
-            spd_sum_total += spd
-            user_buffer['prev_xy'][lm_id] = (x, y)
-        
-        # 특징 벡터 생성
-        for lm_id in USE_LANDMARKS.keys():
-            lm = lms[lm_id]
-            x, y = float(lm.x), float(lm.y)
-            
-            dx = dy = 0.0
-            if lm_id in user_buffer['prev_xy']:
-                prev_x, prev_y = user_buffer['prev_xy'][lm_id]
-                dx = x - prev_x
-                dy = y - prev_y
-            
-            frame_features.extend([x, y, dx, dy, spd_sum_total])
-        
-        # 버퍼에 추가
-        user_buffer['buffer'].append(frame_features)
+        # 4. 손 랜드마크 추출 (wrist, index_tip만 사용, capture_sequence.py와 동일)
+        # 버퍼에는 좌표만 쌓고, 예측할 때 창 단위로 dx·dy를 계산한다.
+        # (예전에는 이전 좌표를 먼저 덮어쓴 뒤 dx·dy를 계산해서 늘 0이 들어갔다.)
+        lms = results.multi_hand_landmarks[0].landmark
+        points = {lm_id: (float(lms[lm_id].x), float(lms[lm_id].y)) for lm_id in SEQ_LANDMARKS}
+        user_buffer['buffer'].append(points)
+        user_buffer['prev_xy'] = dict(points)
         
         # 충분한 프레임이 모이면 예측
         buffer_size = len(user_buffer['buffer'])
@@ -363,17 +332,10 @@ def analyze_sequence_sign(image_data, target_sign, language, user_id):
                 'progress': int(progress_ratio * 100)
             }
         
-        # 5. 시퀀스 패딩 및 정규화
-        feature_dim = len(frame_features)
-        seq_array = np.zeros((1, seq_max_timesteps, feature_dim), dtype=np.float32)
-        seq_len = len(user_buffer['buffer'])
-        seq_array[0, :seq_len, :] = list(user_buffer['buffer'])
-        
-        # 정규화 적용
-        if seq_norm_mean is not None and seq_norm_std is not None:
-            seq_array = (seq_array - seq_norm_mean) / seq_norm_std
-            print(f"✅ 정규화 적용 완료")
-        else:
+        # 5. 특징 계산(녹화 스크립트와 같은 순서), 패딩, 정규화
+        features = window_features(list(user_buffer['buffer']))
+        seq_array = pad_and_normalize(features, seq_max_timesteps, seq_norm_mean, seq_norm_std)
+        if seq_norm_mean is None or seq_norm_std is None:
             print("⚠️ 정규화 통계 없음 - 정규화 없이 예측")
         
         # 6. AI 모델 예측

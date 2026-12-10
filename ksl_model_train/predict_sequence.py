@@ -71,35 +71,28 @@ while True:
                 image, hand_landmarks, mp_hands.HAND_CONNECTIONS
             )
             
-            # 특징 추출
+            # 특징 추출 (capture_sequence.py와 같은 순서)
+            # dx·dy를 먼저 계산하고 나서 prev_xy를 바꾼다. 거꾸로 하면 dx·dy가 늘 0이 된다.
             lms = hand_landmarks.landmark
-            frame_features = []
+            per_lm = []
             spd_sum_total = 0.0
-            
+
             for lm_id in USE_LANDMARKS.keys():
                 lm = lms[lm_id]
                 x, y = float(lm.x), float(lm.y)
-                vis = float(getattr(lm, "visibility", 1.0))
-                
+
                 dx = dy = 0.0
                 if lm_id in prev_xy:
                     dx = x - prev_xy[lm_id][0]
                     dy = y - prev_xy[lm_id][1]
-                
-                spd = abs(dx) + abs(dy)
-                spd_sum_total += spd
+
+                spd_sum_total += abs(dx) + abs(dy)
+                per_lm.append((x, y, dx, dy))
                 prev_xy[lm_id] = (x, y)
-            
+
             # 모든 랜드마크의 특징을 하나의 벡터로
-            for lm_id in USE_LANDMARKS.keys():
-                lm = lms[lm_id]
-                x, y = float(lm.x), float(lm.y)
-                
-                dx = dy = 0.0
-                if lm_id in prev_xy:
-                    dx = x - prev_xy[lm_id][0]
-                    dy = y - prev_xy[lm_id][1]
-                
+            frame_features = []
+            for x, y, dx, dy in per_lm:
                 frame_features.extend([x, y, dx, dy, spd_sum_total])
             
             # 버퍼에 추가

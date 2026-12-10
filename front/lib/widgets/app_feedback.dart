@@ -107,6 +107,10 @@ abstract final class AppFeedback {
               ],
             ),
             backgroundColor: style.background,
+            // 넓은 화면에서는 창 전체로 늘어나지 않게 폭을 묶는다(가운데 정렬).
+            width: AppBreakpoints.of(context) == WindowSize.expanded
+                ? 560
+                : null,
             elevation: 4,
             shape: RoundedRectangleBorder(
               borderRadius: AppRadius.buttonAll,

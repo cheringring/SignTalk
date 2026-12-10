@@ -41,6 +41,16 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>수어 손 모양을 인식하려고 카메라를 사용합니다.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>같은 와이파이에 있는 SignTalk 서버에 연결하려고 로컬 네트워크를 사용합니다.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- 개발용: 노트북 서버(http://IP:5002)에 연결한다. 배포 전에는 HTTPS로 바꾸고 이 항목을 지운다. -->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

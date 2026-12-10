@@ -19,7 +19,13 @@ from auth.models import db
 from auth.routes import auth_bp, bcrypt
 from api.progress import progress_bp
 from api.learning import learning_bp
+import api.recognition as recognition
 from api.recognition import recognition_bp, ksl_model, labels_ksl, hands, mp_hands
+from api.live_recognizer import (
+    LiveRecognizer, build_static_predictor, build_sequence_predictor, compile_for_inference,
+    set_recognizer, get_recognizer, SIGN_COMPONENTS, MIN_WINDOW_FRAMES,
+)
+from api.device_frames import DeviceSessions, process_frames
 from api.quiz import quiz_bp
 from api.jamo_decompose import jamo_decompose_bp
 from api.jamo_compose import jamo_compose_bp
@@ -62,18 +68,45 @@ mp_draw = mp.solutions.drawing_utils
 # ==== 인식 결과 저장 ====
 recognized_string = {"ksl": ""}
 latest_char = {"ksl": ""}
-last_recognized_char = {"ksl": ""}  # 이전 인식 문자
-last_recognized_time = {"ksl": 0}  # 이전 인식 시간
 
-# ==== 쌍자음 매핑 ====
-DOUBLE_CONSONANT_MAP = {
-    'ㄱ': 'ㄲ',
-    'ㄷ': 'ㄸ',
-    'ㅂ': 'ㅃ',
-    'ㅅ': 'ㅆ',
-    'ㅈ': 'ㅉ'
-}
+# ==== 실시간 인식기 ====
+# 쌍자음·복합모음은 시퀀스 모델로 판정한다. 예전 "같은 자음을 0.5–3초 간격으로 두 번" 규칙은 없앴다.
+# 글자 확정(commit)과 경계 판정은 api/live_recognizer.py 참고.
+def _build_predictors():
+    """정적·시퀀스 예측 함수를 한 번만 만든다. 서버 스트림과 디바이스 세션이 같이 쓴다."""
+    if ksl_model is None:
+        return None
+    static_predict = build_static_predictor(
+        compile_for_inference(ksl_model, [1, ksl_model.input_shape[-1]]),
+        labels_ksl, recognition.ksl_norm_mean, recognition.ksl_norm_std)
+    seq_predict = None
+    if recognition.ksl_seq_model is not None:
+        steps = recognition.seq_max_timesteps
+        seq_predict = build_sequence_predictor(
+            compile_for_inference(recognition.ksl_seq_model, [1, steps, recognition.ksl_seq_model.input_shape[-1]]),
+            steps, recognition.seq_norm_mean, recognition.seq_norm_std)
+    return static_predict, seq_predict, recognition.labels_ksl_seq
 
+
+_predictors = _build_predictors()
+
+
+def _new_live_recognizer():
+    return LiveRecognizer(*_predictors) if _predictors is not None else None
+
+
+def _new_hands():
+    # api/recognition.py와 같은 설정. 기기마다 따로 둔다(프레임 사이 손 추적 상태가 섞이지 않게).
+    return mp.solutions.hands.Hands(static_image_mode=False, max_num_hands=2,
+                                    min_detection_confidence=0.5, min_tracking_confidence=0.5)
+
+
+_live = _new_live_recognizer()
+if _live is not None:
+    set_recognizer("ksl", _live)
+
+# 디바이스 카메라(휴대폰) 세션. api/device_frames.py 참고.
+device_sessions = DeviceSessions(_new_live_recognizer, _new_hands)
 
 
 # ==== 현재 프레임 저장용 (파일 기반) ====
@@ -107,13 +140,10 @@ def generate_frames(model, labels, lang_key, camera_device=0):
     
     print(f"📷 카메라 설정 완료: {actual_width}x{actual_height} @ {actual_fps}fps")
 
-    last_prediction_time = 0
-    prediction_interval = 0.15  # 0.15초마다 인식 (빠른 응답)
-    prev_idx = -1
-    consecutive_same = 0  # 연속 같은 결과 카운트
-    last_predicted_char = ""
-    confidence_threshold = 0.6  # 신뢰도 임계값 상향
-    
+    recognizer = get_recognizer(lang_key)
+    if recognizer is not None:
+        recognizer.reset()  # 새 스트림은 이전 손 상태를 이어받지 않는다
+
     # MediaPipe 항상 활성화 (성능 최적화)
     print("🚀 MediaPipe 항상 활성화 모드")
 
@@ -143,61 +173,17 @@ def generate_frames(model, labels, lang_key, camera_device=0):
                     # 손 랜드마크 그리기
                     mp_draw.draw_landmarks(image, hand_landmarks, mp_hands.HAND_CONNECTIONS)
 
-                    if current_time - last_prediction_time >= prediction_interval:
-                        coords = [v for lm in hand_landmarks.landmark for v in (lm.x, lm.y)]
-                        input_data = np.array(coords, dtype=np.float32).reshape(1, -1)
-                        
-                        # 정규화 적용 (recognition.py와 동일)
-                        from api.recognition import ksl_norm_mean, ksl_norm_std
-                        if ksl_norm_mean is not None and ksl_norm_std is not None:
-                            input_data = (input_data - ksl_norm_mean) / ksl_norm_std
-                        
-                        prediction = model.predict(input_data, verbose=0)
-                        idx = np.argmax(prediction)
-                        confidence = float(np.max(prediction))
-
-                        # 신뢰도 임계값
-                        if 0 <= idx < len(labels) and confidence > confidence_threshold:
-                            predicted_char = labels[idx]
-                            
-                            # 즉시 업데이트 (빠른 응답)
-                            latest_char[lang_key] = predicted_char
-                            current_time_sec = time.time()
-                            time_diff = current_time_sec - last_recognized_time.get(lang_key, 0)
-                            
-                            # 쌍자음 처리 로직
-                            if (predicted_char in DOUBLE_CONSONANT_MAP and 
-                                predicted_char == last_recognized_char.get(lang_key, '') and 
-                                0.5 < time_diff < 3.0):
-                                
-                                # 쌍자음으로 변환
-                                double_char = DOUBLE_CONSONANT_MAP[predicted_char]
-                                latest_char[lang_key] = double_char
-                                print(f"🎯🎯 쌍자음: {predicted_char} + {predicted_char} → {double_char}")
-                                
-                                # 초기화
-                                last_recognized_char[lang_key] = ""
-                                last_recognized_time[lang_key] = 0
-                            else:
-                                # 일반 인식
-                                print(f"🎯 {predicted_char} 인식 (신뢰도: {confidence:.3f})")
-                                
-                                # 쌍자음 대기 정보 저장
-                                last_recognized_char[lang_key] = predicted_char
-                                last_recognized_time[lang_key] = current_time_sec
-                        else:
-                            latest_char[lang_key] = ""
-                            consecutive_same = 0
-                            last_predicted_char = ""
-
-                        prev_idx = idx
-                        last_prediction_time = current_time
-            else:
-                # 손이 감지되지 않으면 초기화
-                latest_char[lang_key] = ""
-                consecutive_same = 0
-                last_predicted_char = ""
-                # 쌍자음 타이머는 유지 (손을 떼도 3초 이내면 쌍자음 가능)
+            if recognizer is not None:
+                # 첫 번째 손만 쓴다(학습 데이터와 같음). 20fps 표본 추출은 인식기가 한다.
+                landmarks = None
+                if result.multi_hand_landmarks:
+                    landmarks = [(lm.x, lm.y) for lm in result.multi_hand_landmarks[0].landmark]
+                last_id = recognizer.last_commit_id
+                recognizer.process(current_time, landmarks)
+                if recognizer.last_commit_id != last_id:
+                    c = recognizer.commits[-1]
+                    print(f"🎯 확정: {c['char']} ({c['source']}, 신뢰도 {c['confidence']:.3f})")
+                latest_char[lang_key] = recognizer.snapshot(current_time)['display']
 
             # 디버깅 정보 표시
             hands_detected = "YES" if result.multi_hand_landmarks else "NO"
@@ -294,14 +280,18 @@ def video_feed_ksl():
 @app.route('/api/recognition/current/<lang>')
 @app.route('/get_string/<lang>')  # 하위 호환성
 def get_current_recognition(lang):
-    """현재 인식 결과 반환 (통합 API)"""
+    """현재 인식 결과 반환 (통합 API)
+
+    쿼리:
+      since  - 이 id보다 뒤에 확정된 글자만 commits에 담는다. 없으면 commits는 비운다.
+      target - 학습 목표 글자. 주면 analysis(정확도·피드백)를 함께 준다.
+
+    앱은 commits로 정답을 판정한다. current_character는 화면 표시용이다.
+    """
     current_char = latest_char.get(lang, '')
     accumulated_string = recognized_string.get(lang, '')
-    
-    # 디버깅 정보
-    print(f"📱 인식 결과 요청: {lang} - Current: '{current_char}', String: '{accumulated_string}'")
-    
-    return jsonify({
+
+    body = {
         # 새 API 형식
         'current_character': current_char,
         'accumulated_string': accumulated_string,
@@ -312,7 +302,126 @@ def get_current_recognition(lang):
         'timestamp': time.time(),
         'language': lang,
         'has_current': bool(current_char and current_char.strip())
+    }
+
+    recognizer = get_recognizer(lang)
+    if recognizer is not None:
+        body.update(recognizer_body(recognizer, time.time(),
+                                    request.args.get('since', type=int), request.args.get('target')))
+
+    return jsonify(body)
+
+
+def recognizer_body(recognizer, now, since, target):
+    """확정 글자(since 이후)·시퀀스 상태·학습 피드백. 서버 스트림과 디바이스 카메라가 같이 쓴다."""
+    snap = recognizer.snapshot(now)
+    if since is None:
+        since = snap['last_commit_id']
+    body = {
+        'commits': [c for c in snap['commits'] if c['id'] > since],
+        'last_commit_id': snap['last_commit_id'],
+        'pending': snap['pending'],
+        'sequence': snap['sequence'],
+        'sample_fps': snap['sample_fps'],
+    }
+    if target:
+        body['analysis'] = build_live_analysis(target, snap, now)
+    return body
+
+
+@app.route('/api/recognition/frames/<lang>', methods=['POST'])
+def device_frames(lang):
+    """디바이스 카메라 프레임 묶음을 받아 인식한다 (main.dart _flushDeviceFrames).
+
+    요청: {"session": "기기 세션 id", "frames": [프레임...], "since": 마지막 확정 id, "target": 학습 목표}
+          프레임 형식은 api/device_frames.py 참고.
+    응답: /api/recognition/current와 같은 모양 (current_character, commits, last_commit_id, analysis …)
+    """
+    if lang != 'ksl':
+        return jsonify({'error': '지원하지 않는 언어입니다.'}), 400
+    if _predictors is None:
+        return jsonify({'error': 'KSL 모델이 로드되지 않았습니다.'}), 503
+    data = request.get_json(silent=True) or {}
+    session_id = str(data.get('session') or '')[:64]
+    frames = data.get('frames')
+    if not session_id or not isinstance(frames, list):
+        return jsonify({'error': 'session과 frames가 필요합니다.'}), 400
+
+    session = device_sessions.get(session_id)
+    with session['lock']:
+        processed = process_frames(session, frames)
+        recognizer = session['recognizer']
+        # 확정 시각은 기기 시계 기준이므로 '지금'도 마지막 프레임 시각으로 본다
+        now = session['last_t'] if session['last_t'] is not None else 0.0
+        since = data.get('since')
+        body = recognizer_body(recognizer, now, int(since) if isinstance(since, (int, float)) else None,
+                               data.get('target') or None)
+        display = recognizer.snapshot(now)['display']
+    body.update({
+        'current_character': display,
+        'processed_frames': processed,
+        'timestamp': time.time(),
+        'language': lang,
+        'has_current': bool(display),
     })
+    return jsonify(body)
+
+
+def build_live_analysis(target, snap, now):
+    """스트림 인식 상태로 학습 화면 피드백을 만든다(analyze-hand 응답과 같은 모양)."""
+    from api.recognition import generate_detailed_feedback, SEQUENCE_SIGNS
+
+    if target in SEQUENCE_SIGNS:
+        seq = snap['sequence']
+        last = seq['last'] or {}
+        recent_hit = next((c for c in reversed(snap['commits'])
+                           if c['char'] == target and now - c['t'] <= 2.0), None)
+        base = {
+            'target_sign': target, 'language': 'ksl', 'model_type': 'sequence',
+            'hand_detected': bool(snap['current']) or seq['frames'] > 0,
+            'buffer_size': seq['frames'], 'required_frames': seq['min_frames'],
+        }
+        if recent_hit is not None:
+            acc = recent_hit['confidence'] * 100
+            return {**base, 'predicted_sign': target, 'is_correct': True, 'accuracy': round(acc, 1),
+                    'confidence': recent_hit['confidence'], 'collecting': False,
+                    'feedback': generate_detailed_feedback(acc, target, 'ksl')}
+        if seq['frames'] < MIN_WINDOW_FRAMES:
+            return {**base, 'collecting': True, 'predicted_sign': None, 'is_correct': False,
+                    'accuracy': None, 'confidence': 0.0,
+                    'feedback': {'level': 'collecting', 'message': f'"{target}" 동작을 보고 있어요',
+                                 'color': 'blue', 'score': '-'}}
+        predicted = last.get('predicted')
+        if predicted:
+            conf = float(last.get('confidence', 0.0))
+            ok = predicted == target
+            acc = conf * 100 if ok else conf * 50
+            feedback = generate_detailed_feedback(acc, target, 'ksl')
+            if not ok:
+                feedback['message'] = f'"{predicted}"이(가) 인식되었습니다. "{target}"을(를) 다시 시도하세요'
+            return {**base, 'collecting': False, 'predicted_sign': predicted, 'is_correct': ok,
+                    'accuracy': round(acc, 1), 'confidence': round(conf, 2), 'feedback': feedback}
+        # 아직 움직임이 없거나 판정 보류: 구성 자모 모양이 맞는지만 알려 준다
+        comps = SIGN_COMPONENTS.get(target, ())
+        if snap['current'] and snap['current'] in comps:
+            message = f'"{snap["current"]}" 모양이 맞아요! 이제 움직여서 "{target}"을(를) 만들어 보세요'
+        else:
+            message = f'"{target}" 동작을 해 보세요'
+        return {**base, 'collecting': False, 'predicted_sign': None, 'is_correct': False,
+                'accuracy': None, 'confidence': 0.0,
+                'feedback': {'level': 'waiting', 'message': message, 'color': 'blue', 'score': '-'}}
+
+    predicted = snap['current']
+    if not predicted:
+        return {'target_sign': target, 'language': 'ksl', 'model_type': 'static', 'hand_detected': False,
+                'predicted_sign': None, 'is_correct': False, 'accuracy': 0.0, 'confidence': 0.0,
+                'feedback': generate_detailed_feedback(0.0, target, 'ksl')}
+    conf = snap['current_confidence']
+    ok = predicted == target
+    acc = conf * 100 if ok else conf * 50
+    return {'target_sign': target, 'language': 'ksl', 'model_type': 'static', 'hand_detected': True,
+            'predicted_sign': predicted, 'is_correct': ok, 'accuracy': round(acc, 1),
+            'confidence': round(conf, 2), 'feedback': generate_detailed_feedback(acc, target, 'ksl')}
 
 @app.route('/camera_info')
 def camera_info():
