@@ -29,7 +29,7 @@ final _screens = <String, (Widget, Future<void> Function(WidgetTester)?)>{
     (t) async {
       await t.tap(find.text('회원가입').first);
       await t.pumpAndSettle();
-    }
+    },
   ),
   'Home 학습': (const SignTalkHomePage(), null),
   'Home 레슨': (
@@ -38,7 +38,7 @@ final _screens = <String, (Widget, Future<void> Function(WidgetTester)?)>{
       await t.tap(find.text('학습 시작하기'));
       await t.pump(const Duration(milliseconds: 600));
       expect(find.byTooltip('레슨 닫기'), findsOneWidget);
-    }
+    },
   ),
   'Home 퀴즈': (
     const SignTalkHomePage(),
@@ -48,7 +48,7 @@ final _screens = <String, (Widget, Future<void> Function(WidgetTester)?)>{
         await t.tap(tab.first, warnIfMissed: false);
         await t.pump(const Duration(milliseconds: 600));
       }
-    }
+    },
   ),
   'Home 퀴즈 진행': (
     const SignTalkHomePage(),
@@ -59,9 +59,28 @@ final _screens = <String, (Widget, Future<void> Function(WidgetTester)?)>{
       // 서버가 없으면 로컬 문제로 시작한다
       await t.pump(const Duration(seconds: 2));
       expect(find.text('건너뛰기'), findsOneWidget);
-    }
+    },
   ),
   'MyPage': (const MyPageScreen(), null),
+  'MyPage 퀴즈 통계': (
+    const MyPageScreen(),
+    (t) async {
+      await t.tap(find.text('퀴즈 통계'));
+      await t.pump(const Duration(milliseconds: 600));
+      expect(find.text('낱말퀴즈'), findsOneWidget);
+    },
+  ),
+  'MyPage 닉네임 수정': (
+    const MyPageScreen(),
+    (t) async {
+      await t.tap(find.byTooltip('닉네임 수정'));
+      await t.pump(const Duration(milliseconds: 600));
+      await t.enterText(find.byType(TextField), 'a');
+      await t.tap(find.text('저장'));
+      await t.pump(const Duration(milliseconds: 600));
+      expect(find.text('닉네임은 2–10자로 입력해 주세요'), findsOneWidget);
+    },
+  ),
 };
 
 Future<List<String>> _layoutErrors(
@@ -78,9 +97,9 @@ Future<List<String>> _layoutErrors(
         text.contains('RenderBox was not laid out') ||
         text.contains('unbounded')) {
       // 원인 위젯의 소스 위치("…/my_page_screen.dart:123:15")를 함께 남긴다.
-      final where = RegExp(r'lib/[\w/]+\.dart:\d+:\d+')
-          .firstMatch(details.toString())
-          ?.group(0);
+      final where = RegExp(
+        r'lib/[\w/]+\.dart:\d+:\d+',
+      ).firstMatch(details.toString())?.group(0);
       errors.add('${text.split('\n').first} @ ${where ?? '?'}');
     }
     // 그 밖의 오류(네트워크 실패 등)는 이 테스트의 관심사가 아니다.

@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../services/progress_service.dart';
 import '../services/auth_service.dart';
 import '../services/quiz_service.dart';
+import '../widgets/widgets.dart';
 // import '../main.dart'; // 충돌 방지를 위해 제거
 
 class MyPageScreen extends StatefulWidget {
@@ -22,6 +23,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   bool showQuizStats = false; // 퀴즈 통계 표시 여부
   Map<String, dynamic>? quizStatistics; // 퀴즈 통계 데이터
   bool isLoadingQuizStats = false;
+  String? _nicknameError; // 닉네임 입력 오류(입력창 아래에 보여 준다)
 
   @override
   void initState() {
@@ -241,20 +243,11 @@ class _MyPageScreenState extends State<MyPageScreen> {
     }
   }
 
-  // 테스트 데이터 생성 (백엔드 API로 대체 예정)
-  Future<void> _generateTestDataIfNeeded() async {
-    try {
-      print('📊 테스트 데이터 생성 (백엔드 API 필요)');
-      // TODO: 백엔드에서 테스트 데이터 생성 API 호출
-    } catch (e) {
-      print('❌ 테스트 데이터 생성 실패: $e');
-    }
-  }
-
   // 닉네임 수정 시작
   void _startEditingNickname(String currentNickname) {
     setState(() {
       isEditingNickname = true;
+      _nicknameError = null;
       _nicknameController.text = currentNickname;
     });
   }
@@ -263,77 +256,56 @@ class _MyPageScreenState extends State<MyPageScreen> {
   void _cancelEditingNickname() {
     setState(() {
       isEditingNickname = false;
+      _nicknameError = null;
       _nicknameController.clear();
     });
   }
 
-  // 닉네임 수정 저장
+  // 닉네임 수정 저장. 입력 오류는 SnackBar 대신 입력창 아래 문구로 보여 준다.
   Future<void> _saveNickname() async {
     final newNickname = _nicknameController.text.trim();
 
     if (newNickname.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('닉네임을 입력해주세요'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      setState(() => _nicknameError = '닉네임을 입력해 주세요');
       return;
     }
 
     if (newNickname.length < 2 || newNickname.length > 10) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('닉네임은 2-10자 사이여야 합니다'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      setState(() => _nicknameError = '닉네임은 2–10자로 입력해 주세요');
       return;
     }
 
     try {
       final authService = AuthService();
       final token = await authService.getToken();
+      if (!mounted) return;
 
-      if (token != null) {
-        // 여기서는 로컬에서만 업데이트 (실제로는 백엔드 API 호출 필요)
-        final authProvider = Provider.of<AuthProvider>(context, listen: false);
-
-        // 사용자 정보 업데이트
-        if (authProvider.user != null) {
-          final updatedUser = authProvider.user!.copyWith(
-            nickname: newNickname,
-          );
-          authProvider.updateUser(updatedUser);
-        }
-
-        setState(() {
-          isEditingNickname = false;
-        });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle, color: Colors.white, size: 20),
-                const SizedBox(width: 8),
-                Text('닉네임이 "$newNickname"으로 변경되었습니다'),
-              ],
-            ),
-            backgroundColor: AppColors.successFg,
-            duration: const Duration(seconds: 3),
-          ),
-        );
-
-        _nicknameController.clear();
+      if (token == null) {
+        AppFeedback.error(context, '로그인이 풀렸어요. 다시 로그인해 주세요');
+        return;
       }
+
+      // 여기서는 로컬에서만 업데이트 (실제로는 백엔드 API 호출 필요)
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+
+      // 사용자 정보 업데이트
+      if (authProvider.user != null) {
+        final updatedUser = authProvider.user!.copyWith(nickname: newNickname);
+        authProvider.updateUser(updatedUser);
+      }
+
+      setState(() {
+        isEditingNickname = false;
+        _nicknameError = null;
+      });
+
+      AppFeedback.success(context, '닉네임을 바꿨어요 · $newNickname');
+
+      _nicknameController.clear();
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('닉네임 변경 실패: $e'),
-          backgroundColor: AppColors.errorFg,
-        ),
-      );
+      print('닉네임 변경 실패: $e');
+      if (!mounted) return;
+      AppFeedback.error(context, '닉네임을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요');
     }
   }
 
@@ -391,193 +363,95 @@ class _MyPageScreenState extends State<MyPageScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.ink900),
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '뒤로',
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
-          '마이페이지',
-          style: TextStyle(
-            fontSize: AppTextSize.titleSm,
-            fontWeight: FontWeight.bold,
-            color: AppColors.ink900,
-          ),
-        ),
+        title: const Text('마이페이지'),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            // 프로필 카드
-            _buildProfileCard(),
-
-            const SizedBox(height: 20),
-
-            // 학습 진도 카드
-            _buildProgressCard(),
-
-            const SizedBox(height: 20),
-
-            // 레벨별 진도 카드
-            _buildLevelProgressCard(),
-          ],
+        padding: const EdgeInsets.all(AppSpacing.x4),
+        child: Center(
+          // 넓은 화면에서 카드가 한없이 늘어나지 않게 폭을 묶는다.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildProfileCard(),
+                const SizedBox(height: AppSpacing.x4),
+                _buildProgressCard(),
+                const SizedBox(height: AppSpacing.x4),
+                _buildLevelProgressCard(),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
+  // 프로필 카드. 그라데이션 대신 흰 카드 + primary 아바타.
   Widget _buildProfileCard() {
     return Consumer<AuthProvider>(
       builder: (context, authProvider, child) {
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.gradientStart, AppColors.gradientEnd],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: AppShadows.card,
-          ),
+        final textTheme = Theme.of(context).textTheme;
+        final user = authProvider.user;
+        final nickname = user?.nickname ?? user?.username ?? 'Unknown';
+
+        return AppCard(
+          padding: const EdgeInsets.all(AppSpacing.x6),
           child: Column(
             children: [
-              // 프로필 아이콘
               Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(40),
+                width: 72,
+                height: 72,
+                decoration: const BoxDecoration(
+                  color: AppColors.primary50,
+                  shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.person, size: 40, color: Colors.white),
+                child: const Icon(
+                  Icons.person,
+                  size: 36,
+                  color: AppColors.primary700,
+                ),
               ),
-
-              const SizedBox(height: 16),
-
-              // 닉네임
+              const SizedBox(height: AppSpacing.x4),
               if (isEditingNickname)
-                Container(
-                  width: 200,
-                  child: TextField(
-                    controller: _nicknameController,
-                    style: TextStyle(
-                      fontSize: AppTextSize.titleSm,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                    textAlign: TextAlign.center,
-                    decoration: InputDecoration(
-                      border: UnderlineInputBorder(
-                        borderSide: BorderSide(color: Colors.white),
-                      ),
-                      enabledBorder: UnderlineInputBorder(
-                        borderSide: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      focusedBorder: UnderlineInputBorder(
-                        borderSide: BorderSide(color: Colors.white, width: 2),
-                      ),
-                      hintText: '닉네임 입력',
-                      hintStyle: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    maxLength: 10,
-                    buildCounter:
-                        (
-                          context, {
-                          required currentLength,
-                          required isFocused,
-                          maxLength,
-                        }) => null,
-                  ),
-                )
-              else
-                GestureDetector(
-                  onTap: () => _startEditingNickname(
-                    authProvider.user?.nickname ??
-                        authProvider.user?.username ??
-                        'Unknown',
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        authProvider.user?.nickname ??
-                            authProvider.user?.username ??
-                            'Unknown',
-                        style: TextStyle(
-                          fontSize: AppTextSize.title,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.edit,
-                        color: Colors.white.withValues(alpha: 0.8),
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                ),
-
-              const SizedBox(height: 8),
-
-              // 닉네임 수정 버튼들
-              if (isEditingNickname)
+                _buildNicknameEditor()
+              else ...[
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    TextButton(
-                      onPressed: _cancelEditingNickname,
+                    // 닉네임 수정 버튼과 균형을 맞추는 빈칸.
+                    const SizedBox(width: AppSizes.minTouch),
+                    Flexible(
                       child: Text(
-                        '취소',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
-                          fontSize: AppTextSize.bodySm,
-                        ),
+                        nickname,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleLarge,
                       ),
                     ),
-                    const SizedBox(width: 16),
-                    ElevatedButton(
-                      onPressed: _saveNickname,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppColors.primary600,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
+                    IconButton(
+                      tooltip: '닉네임 수정',
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        color: AppColors.ink700,
                       ),
-                      child: Text(
-                        '저장',
-                        style: TextStyle(
-                          fontSize: AppTextSize.bodySm,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      onPressed: () => _startEditingNickname(nickname),
                     ),
                   ],
-                )
-              else
-                // 아이디
+                ),
                 Text(
-                  '@${authProvider.user?.username ?? 'unknown'}',
-                  style: TextStyle(
-                    fontSize: AppTextSize.body,
-                    color: Colors.white.withValues(alpha: 0.8),
+                  '@${user?.username ?? 'unknown'}',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: AppColors.ink500,
                   ),
                 ),
+              ],
             ],
           ),
         );
@@ -585,171 +459,47 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  Widget _buildProgressCard() {
-    if (isLoadingProgress) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: AppShadows.card,
-        ),
-        child: const Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    final progressPercentage = _calculateProgressPercentage();
-    final currentLevel = userProgress?['level'] ?? 1;
-    final totalScore = userProgress?['total_score'] ?? 0;
-    final completedLessons = List<String>.from(
-      userProgress?['completed_lessons'] ?? [],
-    );
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: AppShadows.card,
-      ),
+  Widget _buildNicknameEditor() {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
+          TextField(
+            controller: _nicknameController,
+            autofocus: true,
+            maxLength: 10,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _saveNickname(),
+            onChanged: (_) {
+              if (_nicknameError != null) {
+                setState(() => _nicknameError = null);
+              }
+            },
+            decoration: InputDecoration(
+              labelText: '닉네임',
+              hintText: '2–10자',
+              errorText: _nicknameError,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.x3),
           Row(
             children: [
-              const Icon(
-                Icons.trending_up,
-                color: AppColors.primary600,
-                size: 24,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '학습 진도',
-                style: TextStyle(
-                  fontSize: AppTextSize.titleSm,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.ink900,
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _cancelEditingNickname,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, AppSizes.buttonPrimary),
+                  ),
+                  child: const Text('취소'),
                 ),
               ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // 현재 레벨
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '현재 레벨',
-                    style: TextStyle(
-                      fontSize: AppTextSize.bodySm,
-                      color: AppColors.ink500,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Level $currentLevel',
-                    style: TextStyle(
-                      fontSize: AppTextSize.title,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary600,
-                    ),
-                  ),
-                  Text(
-                    _getLevelDescription(currentLevel),
-                    style: TextStyle(
-                      fontSize: AppTextSize.caption,
-                      color: AppColors.ink500,
-                    ),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '총 점수',
-                    style: TextStyle(
-                      fontSize: AppTextSize.bodySm,
-                      color: AppColors.ink500,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$totalScore점',
-                    style: TextStyle(
-                      fontSize: AppTextSize.title,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.successFg,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // 진도율
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '전체 진도',
-                    style: TextStyle(
-                      fontSize: AppTextSize.bodySm,
-                      color: AppColors.ink500,
-                    ),
-                  ),
-                  Text(
-                    '${progressPercentage.toStringAsFixed(1)}%',
-                    style: TextStyle(
-                      fontSize: AppTextSize.bodySm,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary600,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: progressPercentage / 100,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [
-                          AppColors.gradientStart,
-                          AppColors.gradientEnd,
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '${completedLessons.length}/40 완료',
-                style: TextStyle(
-                  fontSize: AppTextSize.caption,
-                  color: AppColors.ink500,
+              const SizedBox(width: AppSpacing.x3),
+              Expanded(
+                child: FilledButton(
+                  onPressed: _saveNickname,
+                  child: const Text('저장'),
                 ),
               ),
             ],
@@ -759,351 +509,211 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  Widget _buildLevelProgressCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: AppShadows.card,
+  Widget _buildProgressCard() {
+    if (isLoadingProgress) {
+      return const AppCard(
+        padding: EdgeInsets.all(AppSpacing.x6),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final textTheme = Theme.of(context).textTheme;
+    final progressPercentage = _calculateProgressPercentage();
+    final currentLevel = userProgress?['level'] ?? 1;
+    final totalScore = userProgress?['total_score'] ?? 0;
+    final completedLessons = List<String>.from(
+      userProgress?['completed_lessons'] ?? [],
+    );
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.x6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('학습 진도', style: textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.x4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _buildSummaryValue('현재 레벨', '레벨 $currentLevel')),
+              const SizedBox(width: AppSpacing.x4),
+              Expanded(child: _buildSummaryValue('총 점수', '$totalScore점')),
+            ],
+          ),
+          // 레벨 설명은 반쪽 칸에서 어색하게 줄바꿈되어 전체 폭으로 뺐다.
+          Text(
+            _getLevelDescription(currentLevel),
+            style: textTheme.bodySmall?.copyWith(color: AppColors.ink500),
+          ),
+          const SizedBox(height: AppSpacing.x5),
+          ProgressBarLabeled(
+            label: '전체 진도',
+            value: progressPercentage / 100,
+            valueLabel:
+                '${completedLessons.length}/40 · ${progressPercentage.toStringAsFixed(0)}%',
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildSummaryValue(String label, String value) {
+    final textTheme = Theme.of(context).textTheme;
+    return MergeSemantics(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 탭 전환 버튼들
+          Text(
+            label,
+            style: textTheme.labelSmall?.copyWith(color: AppColors.ink500),
+          ),
+          const SizedBox(height: AppSpacing.x1),
+          Text(
+            value,
+            style: textTheme.titleLarge?.copyWith(color: AppColors.ink900),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLevelProgressCard() {
+    final completedLessons = List<String>.from(
+      userProgress?['completed_lessons'] ?? [],
+    );
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.x4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 탭 accent는 SegmentedTabs의 primary 하나로 통일한다.
+          SegmentedTabs(
+            labels: const ['레벨별 진도', '퀴즈 통계'],
+            icons: const [Icons.school_outlined, Icons.quiz_outlined],
+            selectedIndex: showQuizStats ? 1 : 0,
+            onChanged: (index) {
+              final quiz = index == 1;
+              if (quiz == showQuizStats) return;
+              setState(() => showQuizStats = quiz);
+              // 퀴즈 통계 탭으로 바꿀 때 데이터 새로고침
+              if (quiz) _loadQuizStatistics();
+            },
+          ),
+          const SizedBox(height: AppSpacing.x4),
+          if (!showQuizStats)
+            for (var level = 1; level <= 5; level++) ...[
+              if (level > 1) const SizedBox(height: AppSpacing.x3),
+              _buildLevelRow(level, completedLessons),
+            ]
+          else
+            _buildQuizStatsContent(),
+        ],
+      ),
+    );
+  }
+
+  // 레벨 한 줄. 상태는 색만이 아니라 글자(완료 / 진행 중 / 시작 전)로도 보여 준다.
+  Widget _buildLevelRow(int level, List<String> completedLessons) {
+    final textTheme = Theme.of(context).textTheme;
+    final status = context.status;
+    final levelItems = levelStructure[level] ?? [];
+    final completedInLevel = levelItems
+        .where((item) => completedLessons.contains(item))
+        .length;
+    final progressInLevel = levelItems.isEmpty
+        ? 0.0
+        : completedInLevel / levelItems.length;
+    final complete =
+        levelItems.isNotEmpty && completedInLevel == levelItems.length;
+    final reviewCount = _calculateReviewCount(level, completedLessons);
+
+    final (String stateText, Color stateFg, Color stateBg) = complete
+        ? ('완료', status.success, status.successContainer)
+        : completedInLevel > 0
+        ? ('진행 중', AppColors.primary700, AppColors.primary50)
+        : ('시작 전', AppColors.ink500, AppColors.bg);
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.x4),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.cardAll,
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Row(
             children: [
-              // 레벨별 진도 탭
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      showQuizStats = false;
-                    });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: !showQuizStats
-                          ? AppColors.primary600
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.primary600, width: 1),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.school,
-                          color: !showQuizStats
-                              ? Colors.white
-                              : AppColors.primary600,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '레벨별 진도',
-                          style: TextStyle(
-                            fontSize: AppTextSize.bodySm,
-                            fontWeight: FontWeight.bold,
-                            color: !showQuizStats
-                                ? Colors.white
-                                : AppColors.primary600,
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: complete
+                      ? status.successContainer
+                      : AppColors.primary50,
+                  shape: BoxShape.circle,
+                ),
+                child: ExcludeSemantics(
+                  child: complete
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: 22,
+                          color: status.success,
+                        )
+                      : Text(
+                          '$level',
+                          style: textTheme.titleMedium?.copyWith(
+                            color: AppColors.primary700,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              // 퀴즈모드 통계 탭
+              const SizedBox(width: AppSpacing.x3),
+              // 설명이 길면 줄바꿈한다(360폭에서 넘치지 않게).
               Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      showQuizStats = true;
-                    });
-                    // 퀴즈 통계 탭 클릭 시 데이터 새로고침
-                    _loadQuizStatistics();
-
-                    // 테스트 데이터 생성 (임시)
-                    _generateTestDataIfNeeded();
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: showQuizStats
-                          ? AppColors.primary600
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.primary600, width: 1),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('레벨 $level', style: textTheme.titleMedium),
+                    Text(
+                      _getLevelDescription(level),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppColors.ink500,
+                      ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.quiz,
-                          color: showQuizStats
-                              ? Colors.white
-                              : AppColors.primary600,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '퀴즈모드 통계',
-                          style: TextStyle(
-                            fontSize: AppTextSize.bodySm,
-                            fontWeight: FontWeight.bold,
-                            color: showQuizStats
-                                ? Colors.white
-                                : AppColors.primary600,
-                          ),
-                        ),
-                      ],
-                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.x2),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.x2,
+                  vertical: AppSpacing.x1,
+                ),
+                decoration: BoxDecoration(
+                  color: stateBg,
+                  borderRadius: AppRadius.pillAll,
+                ),
+                child: Text(
+                  stateText,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: stateFg,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ],
           ),
-
-          const SizedBox(height: 20),
-
-          // 탭에 따른 내용 표시
-          if (!showQuizStats) ...[
-            // 레벨별 진도 표시
-            ...List.generate(5, (index) {
-              final level = index + 1;
-              final levelItems = levelStructure[level] ?? [];
-              final completedLessons = List<String>.from(
-                userProgress?['completed_lessons'] ?? [],
-              );
-              final completedInLevel = levelItems
-                  .where((item) => completedLessons.contains(item))
-                  .length;
-              final progressInLevel = levelItems.isEmpty
-                  ? 0.0
-                  : (completedInLevel / levelItems.length);
-
-              // 스킵된 항목 개수 계산 (해당 레벨에서) - 임시로 0으로 설정
-              final Set<String> skippedItems = <String>{}; // 빈 Set으로 초기화
-              final skippedInLevel = levelItems
-                  .where((item) => skippedItems.contains(item))
-                  .length;
-
-              // 복습 횟수 계산 (완료된 레슨 수를 기반으로 추정)
-              final reviewCount = _calculateReviewCount(
-                level,
-                completedLessons,
-              );
-
-              return Container(
-                margin: const EdgeInsets.only(bottom: 20),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: progressInLevel == 1.0
-                        ? AppColors.successFg.withValues(alpha: 0.3)
-                        : AppColors.border,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 32,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  color: progressInLevel == 1.0
-                                      ? AppColors.successFg
-                                      : AppColors.primary600,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    '$level',
-                                    style: TextStyle(
-                                      fontSize: AppTextSize.body,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              // 설명이 길면 줄바꿈한다(최소 글자 13pt로 커지며 360폭에서 넘쳤다).
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Level $level',
-                                      style: TextStyle(
-                                        fontSize: AppTextSize.body,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.ink900,
-                                      ),
-                                    ),
-                                    Text(
-                                      _getLevelDescription(level),
-                                      style: TextStyle(
-                                        fontSize: AppTextSize.caption,
-                                        color: AppColors.ink500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              '$completedInLevel/${levelItems.length}',
-                              style: TextStyle(
-                                fontSize: AppTextSize.body,
-                                fontWeight: FontWeight.bold,
-                                color: progressInLevel == 1.0
-                                    ? AppColors.successFg
-                                    : AppColors.primary600,
-                              ),
-                            ),
-                            Text(
-                              '완료',
-                              style: TextStyle(
-                                fontSize: AppTextSize.caption,
-                                color: AppColors.ink500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // 진도 바
-                    Container(
-                      width: double.infinity,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: progressInLevel,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: progressInLevel == 1.0
-                                  ? [AppColors.successFg, AppColors.successFg]
-                                  : [
-                                      AppColors.primary600,
-                                      AppColors.primary700,
-                                    ],
-                            ),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // 복습 정보 및 상태
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            // 복습 정보
-                            Icon(
-                              Icons.refresh,
-                              size: 16,
-                              color: AppColors.ink500,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '복습 ${reviewCount}회',
-                              style: TextStyle(
-                                fontSize: AppTextSize.caption,
-                                color: AppColors.ink500,
-                              ),
-                            ),
-
-                            // 스킵 정보 추가
-                            if (skippedInLevel > 0) ...[
-                              const SizedBox(width: 12),
-                              Icon(
-                                Icons.skip_next,
-                                size: 16,
-                                color: AppColors.warningFg,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '스킵 ${skippedInLevel}개',
-                                style: TextStyle(
-                                  fontSize: AppTextSize.caption,
-                                  color: AppColors.warningFg,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: progressInLevel == 1.0
-                                ? AppColors.successBg
-                                : progressInLevel > 0
-                                ? AppColors.primary50
-                                : AppColors.bg,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            progressInLevel == 1.0
-                                ? '완료'
-                                : progressInLevel > 0
-                                ? '진행중'
-                                : '시작 전',
-                            style: TextStyle(
-                              fontSize: AppTextSize.caption,
-                              fontWeight: FontWeight.w600,
-                              color: progressInLevel == 1.0
-                                  ? AppColors.successFg
-                                  : progressInLevel > 0
-                                  ? AppColors.primary600
-                                  : AppColors.ink500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ] else ...[
-            // 퀴즈모드 통계 표시
-            _buildQuizStatsContent(),
-          ],
+          const SizedBox(height: AppSpacing.x3),
+          ProgressBarLabeled(
+            label: reviewCount > 0 ? '완료한 글자 · 복습 $reviewCount회' : '완료한 글자',
+            value: progressInLevel,
+            valueLabel: '$completedInLevel/${levelItems.length}',
+            color: complete ? status.success : null,
+          ),
         ],
       ),
     );
@@ -1114,64 +724,45 @@ class _MyPageScreenState extends State<MyPageScreen> {
     if (isLoadingQuizStats) {
       return const Center(
         child: Padding(
-          padding: EdgeInsets.all(32.0),
+          padding: EdgeInsets.all(AppSpacing.x8),
           child: CircularProgressIndicator(),
         ),
       );
     }
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 낱말퀴즈 통계
         _buildQuizStatCard(
           '낱말퀴즈',
           '40개 문제',
           '자음과 모음 (된소리 포함)',
-          AppColors.primary700,
           Icons.text_fields,
         ),
-        const SizedBox(height: 12),
-
-        // 초급 퀴즈 통계
+        const SizedBox(height: AppSpacing.x3),
         _buildQuizStatCard(
           '초급',
           '10개 문제',
           '받침 없는 글자 (된소리 포함)',
-          AppColors.successFg,
-          Icons.looks_one,
+          Icons.looks_one_outlined,
         ),
-        const SizedBox(height: 12),
-
-        // 중급 퀴즈 통계
-        _buildQuizStatCard(
-          '중급',
-          '5개 문제',
-          '받침 있는 글자',
-          AppColors.warningFg,
-          Icons.looks_two,
-        ),
-        const SizedBox(height: 12),
-
-        // 고급 퀴즈 통계
-        _buildQuizStatCard(
-          '고급',
-          '5개 문제',
-          '단어 표현',
-          AppColors.errorFg,
-          Icons.looks_3,
-        ),
+        const SizedBox(height: AppSpacing.x3),
+        _buildQuizStatCard('중급', '5개 문제', '받침 있는 글자', Icons.looks_two_outlined),
+        const SizedBox(height: AppSpacing.x3),
+        _buildQuizStatCard('고급', '5개 문제', '단어 표현', Icons.looks_3_outlined),
       ],
     );
   }
 
-  // 개별 퀴즈 통계 카드 빌드
+  // 개별 퀴즈 통계 카드. 난이도별 범주 색(초록·주황·빨강)은 상태색과 헷갈려 없앴다.
   Widget _buildQuizStatCard(
     String title,
     String problemCount,
     String description,
-    Color color,
     IconData icon,
   ) {
+    final textTheme = Theme.of(context).textTheme;
+
     // 실제 퀴즈 통계 데이터 가져오기
     final modeStats = quizStatistics?['mode_statistics']?[title];
     final attempts = modeStats?['attempts'] ?? 0;
@@ -1183,74 +774,56 @@ class _MyPageScreenState extends State<MyPageScreen> {
     final displayAttempts = hasData ? attempts : 0;
     final displayCorrect = hasData ? correct : 0;
     final displayAccuracy = hasData ? accuracy : 0.0;
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.x4),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.2), width: 1),
-        boxShadow: AppShadows.card,
+        color: AppColors.surface,
+        borderRadius: AppRadius.cardAll,
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 아이콘
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
+            decoration: const BoxDecoration(
+              color: AppColors.primary50,
+              borderRadius: BorderRadius.all(Radius.circular(AppRadius.chip)),
             ),
-            child: Icon(icon, color: color, size: 20),
+            child: Icon(icon, color: AppColors.primary700, size: 22),
           ),
-          const SizedBox(width: 12),
-
-          // 퀴즈 정보
+          const SizedBox(width: AppSpacing.x3),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: AppTextSize.body,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.ink900,
-                      ),
-                    ),
+                    Expanded(child: Text(title, style: textTheme.titleMedium)),
                     Text(
                       problemCount,
-                      style: TextStyle(
-                        fontSize: AppTextSize.caption,
+                      style: textTheme.labelSmall?.copyWith(
                         color: AppColors.ink500,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
                 Text(
                   description,
-                  style: TextStyle(
-                    fontSize: AppTextSize.caption,
-                    color: AppColors.ink500,
-                  ),
+                  style: textTheme.bodySmall?.copyWith(color: AppColors.ink500),
                 ),
-                const SizedBox(height: 8),
-
-                // 통계 정보 (실제 데이터)
-                Row(
+                const SizedBox(height: AppSpacing.x3),
+                Wrap(
+                  spacing: AppSpacing.x6,
+                  runSpacing: AppSpacing.x2,
                   children: [
-                    _buildStatItem('시도', '${displayAttempts}회', color),
-                    const SizedBox(width: 16),
-                    _buildStatItem('정답', '${displayCorrect}개', color),
-                    const SizedBox(width: 16),
+                    _buildStatItem('시도', '$displayAttempts회'),
+                    _buildStatItem('정답', '$displayCorrect개'),
                     _buildStatItem(
                       '정확도',
-                      '${displayAccuracy.toStringAsFixed(1)}%',
-                      color,
+                      '${(displayAccuracy as num).toStringAsFixed(1)}%',
                     ),
                   ],
                 ),
@@ -1262,27 +835,23 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  // 통계 항목 빌드
-  Widget _buildStatItem(String label, String value, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: AppTextSize.caption,
-            color: AppColors.ink500,
+  // 통계 항목. 라벨 13pt, 값 굵게.
+  Widget _buildStatItem(String label, String value) {
+    final textTheme = Theme.of(context).textTheme;
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: textTheme.labelSmall?.copyWith(color: AppColors.ink500),
           ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: AppTextSize.caption,
-            fontWeight: FontWeight.bold,
-            color: color,
+          Text(
+            value,
+            style: textTheme.labelLarge?.copyWith(color: AppColors.ink900),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

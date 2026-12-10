@@ -1665,12 +1665,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             onSelected: (value) {
               if (value == 'logout') {
                 authProvider.logout();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('로그아웃되었습니다'),
-                    backgroundColor: AppColors.warningFg,
-                  ),
-                );
+                AppFeedback.info(context, '로그아웃했어요');
               } else if (value == 'mypage') {
                 Navigator.push(
                   context,
@@ -1727,36 +1722,39 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                 ),
               ),
             ],
+            tooltip: '내 정보 메뉴',
+            // 그라데이션 대신 단색 외곽선 칩. 터치 영역 48px.
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              constraints: const BoxConstraints(minHeight: AppSizes.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x3),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.gradientStart, AppColors.gradientEnd],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(20),
+                color: AppColors.primary50,
+                border: Border.all(color: AppColors.primary600),
+                borderRadius: AppRadius.pillAll,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.person, size: 18, color: Colors.white),
-                  const SizedBox(width: 6),
-                  Text(
-                    authProvider.user?.nickname ??
-                        authProvider.user?.username ??
-                        'Unknown',
-                    style: const TextStyle(
-                      fontSize: AppTextSize.bodySm,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                  const Icon(Icons.person, size: 20, color: AppColors.primary700),
+                  const SizedBox(width: AppSpacing.x1),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 120),
+                    child: Text(
+                      authProvider.user?.nickname ??
+                          authProvider.user?.username ??
+                          'Unknown',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: AppTextSize.bodySm,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary700,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 4),
                   const Icon(
                     Icons.arrow_drop_down,
-                    size: 18,
-                    color: Colors.white,
+                    size: 20,
+                    color: AppColors.primary700,
                   ),
                 ],
               ),
@@ -1764,50 +1762,20 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           );
         } else {
           // 로그인되지 않은 상태
-          return ElevatedButton(
+          // 헤더 안이라 주 버튼(56)보다 낮은 48px 단색 버튼을 쓴다.
+          return FilledButton.icon(
             onPressed: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const AuthScreen()),
               );
             },
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(25),
-              ),
-              shadowColor: Colors.transparent,
-              backgroundColor: Colors.transparent,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, AppSizes.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4),
             ),
-            child: Ink(
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.gradientStart, AppColors.gradientEnd],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(25),
-              ),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 100, minHeight: 40),
-                alignment: Alignment.center,
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.login, size: 18, color: Colors.white),
-                    SizedBox(width: 6),
-                    Text(
-                      '로그인',
-                      style: TextStyle(
-                        fontSize: AppTextSize.bodySm,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            icon: const Icon(Icons.login, size: 20),
+            label: const Text('로그인'),
           );
         }
       },
@@ -3663,13 +3631,9 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         // 스킵 후 로컬 진도 업데이트 (다음 단계로 이동)
         _updateLocalProgressForSkip(currentTarget);
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('"$currentTarget"를 스킵했습니다'),
-            backgroundColor: AppColors.warningFg,
-            duration: const Duration(seconds: 1),
-          ),
-        );
+        if (mounted) {
+          AppFeedback.info(context, '건너뛰었어요 · 다음 글자로 넘어가요');
+        }
       }
     }
   }
