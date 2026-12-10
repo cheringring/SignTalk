@@ -188,8 +188,8 @@ def register():
         db.session.add(ksl_progress)
         db.session.commit()
         
-        # JWT 토큰 생성
-        access_token = create_access_token(identity=user.id)
+        # JWT 토큰 생성 (identity는 문자열이어야 한다. 정수면 이후 인증 요청이 422로 실패한다)
+        access_token = create_access_token(identity=str(user.id))
         
         return jsonify({
             'message': '회원가입이 완료되었습니다.',
