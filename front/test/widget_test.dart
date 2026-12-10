@@ -32,6 +32,14 @@ final _screens = <String, (Widget, Future<void> Function(WidgetTester)?)>{
     }
   ),
   'Home 학습': (const SignTalkHomePage(), null),
+  'Home 레슨': (
+    const SignTalkHomePage(),
+    (t) async {
+      await t.tap(find.text('학습 시작하기'));
+      await t.pump(const Duration(milliseconds: 600));
+      expect(find.byTooltip('레슨 닫기'), findsOneWidget);
+    }
+  ),
   'Home 퀴즈': (
     const SignTalkHomePage(),
     (t) async {

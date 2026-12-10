@@ -158,6 +158,12 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   bool isReviewMode = false; // 복습 모드 여부
   int? reviewLevelStep; // 복습 모드에서의 현재 단계
 
+  // 학습 탭 화면: false면 학습 홈(레벨 맵), true면 레슨 진행(카메라)
+  bool _inLesson = false;
+  String? _lessonBanner; // 한 글자 완료 배너 문구("다음 글자: ㅂ")
+  Timer? _lessonBannerTimer;
+  bool _levelSheetOpen = false; // 레벨 완료 시트가 떠 있는 동안 진도 체크를 멈춘다
+
   Map<int, List<dynamic>>? curriculumData; // 백엔드에서 가져온 커리큘럼 데이터
   bool isLoadingCurriculum = false; // 커리큘럼 로딩 상태
 
@@ -585,6 +591,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     _recognitionTimer?.cancel();
     _correctAnswerTimer?.cancel();
     _sequenceAnalysisTimer?.cancel();
+    _lessonBannerTimer?.cancel();
     // 카메라는 앱 종료 시에만 dispose (재사용을 위해)
     _cameraController?.dispose();
     super.dispose();
@@ -1043,7 +1050,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   // 학습 진도 체크 및 업데이트
   void _checkLearningProgress() {
-    if (!isLearningMode) return;
+    if (!isLearningMode || !_inLesson || _levelSheetOpen) return;
 
     // 쿨다운 체크 (3초 이내 중복 처리 방지)
     if (lastProgressUpdate != null &&
@@ -1121,41 +1128,17 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     int levelEndIndex = _getLevelEndIndex(currentReviewLevel);
 
     if (reviewLevelStep! > levelEndIndex) {
-      // 레벨 복습 완료
-      setState(() {
-        isReviewMode = false;
-        reviewLevelStep = null;
-        isLearningMode = false;
-      });
-
-      // 레벨 5 완료 시 특별한 축하 메시지
-      if (currentReviewLevel == 5) {
-        _showAllLevelsCompletedDialog();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.check_circle, color: Colors.white, size: 20),
-                const SizedBox(width: 8),
-                Text('레벨 $currentReviewLevel 복습을 완료했습니다!'),
-              ],
-            ),
-            backgroundColor: AppColors.successFg,
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
+      // 레벨 복습 완료: 레벨 맵으로 돌아가 축하 시트를 띄운다
+      _exitLesson();
+      _showLevelCompleteSheet(
+        currentReviewLevel,
+        review: true,
+        allDone: currentReviewLevel == 5,
+      );
     } else {
       // 다음 문자로 진행
       String nextCharacter = learningSequence[reviewLevelStep!];
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('정답! 다음은 $nextCharacter 입니다.'),
-          backgroundColor: AppColors.successFg,
-          duration: const Duration(seconds: 1),
-        ),
-      );
+      _showLessonBanner('다음 글자: $nextCharacter');
     }
   }
 
@@ -1285,19 +1268,18 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         await RecognitionService.clearSequenceBuffer();
       }
 
-      // 성공 메시지 표시
+      // 성공 표시: 레벨 경계를 넘으면 완료 시트, 아니면 화면 안 배너
       if (nextCharacter == '완료') {
         _showAllLevelsCompletedDialog();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '✅ 정답! "$completedCharacter" 학습 완료. 다음: $nextCharacter',
-            ),
-            backgroundColor: AppColors.successFg,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        final completedLevel =
+            _levelOfStep(learningSequence.indexOf(completedCharacter));
+        final nextLevel = _levelOfStep(learningSequence.indexOf(nextCharacter));
+        if (nextLevel > completedLevel) {
+          _showLevelCompleteSheet(completedLevel);
+        } else {
+          _showLessonBanner('다음 글자: $nextCharacter');
+        }
       }
 
       // 백엔드 업데이트 시도
@@ -1437,24 +1419,14 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: Column(
-        children: [
-          // Header
-          _buildHeader(),
+    final expanded = AppBreakpoints.of(context) == WindowSize.expanded;
 
-          // Main content area
-          Expanded(
-            child: Padding(
+    // Main content area
+    final content = Padding(
               padding: const EdgeInsets.all(16.0),
               child: SingleChildScrollView(
                 child: Column(
                   children: [
-                    // Learning/Quiz mode selector
-                    _buildModeSelector(),
-
-                    const SizedBox(height: 16),
                     // Content based on mode
                     if (showQuizResult) ...[
                       // Quiz result screen
@@ -1565,8 +1537,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                         ],
                       ),
                     ] else if (isLearningMode) ...[
-                      // Learning mode content (학습모드)
-                      _buildLearningSession(),
+                      // Learning mode content (학습모드): 레벨 맵 또는 레슨 진행
+                      if (_inLesson) _buildLessonView() else _buildLearningHome(),
                     ] else ...[
                       // Quiz mode content
                       _buildQuizModeContent(),
@@ -1579,9 +1551,128 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                   ],
                 ),
               ),
-            ),
+            );
+
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      body: Column(
+        children: [
+          // Header
+          _buildHeader(),
+          Expanded(
+            child: expanded
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildNavigationRail(),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: content),
+                    ],
+                  )
+                : content,
           ),
         ],
+      ),
+      bottomNavigationBar: expanded ? null : _buildNavigationBar(),
+    );
+  }
+
+  // ---- 내비게이션(학습 / 퀴즈 / 내 정보) ----
+
+  int get _navIndex => isLearningMode ? 0 : 1;
+
+  void _onNavSelected(int index) {
+    switch (index) {
+      case 0:
+        _selectLearningTab();
+      case 1:
+        _selectQuizTab();
+      case 2:
+        _openMyInfo();
+    }
+  }
+
+  Widget _buildNavigationBar() {
+    return NavigationBar(
+      selectedIndex: _navIndex,
+      onDestinationSelected: _onNavSelected,
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.school_outlined),
+          selectedIcon: Icon(Icons.school_rounded),
+          label: '학습',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.quiz_outlined),
+          selectedIcon: Icon(Icons.quiz_rounded),
+          label: '퀴즈',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          label: '내 정보',
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNavigationRail() {
+    return NavigationRail(
+      selectedIndex: _navIndex,
+      onDestinationSelected: _onNavSelected,
+      labelType: NavigationRailLabelType.all,
+      destinations: const [
+        NavigationRailDestination(
+          icon: Icon(Icons.school_outlined),
+          selectedIcon: Icon(Icons.school_rounded),
+          label: Text('학습'),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.quiz_outlined),
+          selectedIcon: Icon(Icons.quiz_rounded),
+          label: Text('퀴즈'),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.person_outline_rounded),
+          label: Text('내 정보'),
+        ),
+      ],
+    );
+  }
+
+  // 학습 탭: 퀴즈 상태를 정리한다. 레슨 중이었으면 레슨으로 돌아간다.
+  void _selectLearningTab() {
+    setState(() {
+      isLearningMode = true;
+      // 퀴즈 모드 상태 초기화
+      isQuizStarted = false;
+      showQuizResult = false;
+      selectedQuizType = '';
+      currentQuestionIndex = 0;
+      correctAnswers = 0;
+      isSequentialQuiz = false;
+      showCorrectAnswer = false;
+      isAnswerCorrect = false;
+      _shuffledQuizData.clear();
+      _lastAnalyzedTarget = null; // 목표 초기화
+    });
+    _stopTimer(); // 타이머 정지
+  }
+
+  void _selectQuizTab() {
+    setState(() {
+      isLearningMode = false;
+    });
+  }
+
+  // 내 정보: 로그인했으면 마이페이지, 아니면 로그인 화면
+  void _openMyInfo() {
+    final loggedIn =
+        Provider.of<AuthProvider>(context, listen: false).isLoggedIn;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            loggedIn ? const MyPageScreen() : const AuthScreen(),
       ),
     );
   }
@@ -1603,6 +1694,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
               borderRadius: AppRadius.buttonAll,
               onTap: () {
                 // 홈으로 리디렉션 (모든 상태 초기화)
+                if (_inLesson) _exitLesson();
                 setState(() {
                   isLearningMode = true;
                   isQuizStarted = false;
@@ -1789,131 +1881,6 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     );
   }
 
-  Widget _buildModeSelector() {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.bg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  isLearningMode = true;
-                  // 퀴즈 모드 상태 초기화
-                  isQuizStarted = false;
-                  showQuizResult = false;
-                  selectedQuizType = '';
-                  currentQuestionIndex = 0;
-                  correctAnswers = 0;
-                  isSequentialQuiz = false;
-                  showCorrectAnswer = false;
-                  isAnswerCorrect = false;
-                  _shuffledQuizData.clear();
-                  _lastAnalyzedTarget = null; // 목표 초기화
-                });
-                _stopTimer(); // 타이머 정지
-                _startLearningSession();
-                
-                // 현재 학습 문자가 시퀀스 사인이면 분석 시작
-                final currentChar = getCurrentLearningCharacter();
-                const sequenceSigns = ['ㄲ', 'ㄸ', 'ㅃ', 'ㅆ', 'ㅉ', 'ㅘ', 'ㅙ', 'ㅝ', 'ㅞ'];
-                if (sequenceSigns.contains(currentChar)) {
-                  Future.delayed(const Duration(milliseconds: 500), () {
-                    _startSequenceAnalysis(currentChar);
-                  });
-                }
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  gradient: isLearningMode
-                      ? const LinearGradient(
-                          colors: [AppColors.gradientStart, AppColors.gradientEnd],
-                        )
-                      : null,
-                  color: isLearningMode ? null : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.school,
-                      color: isLearningMode
-                          ? Colors.white
-                          : AppColors.ink500,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '학습 모드',
-                      style: TextStyle(
-                        color: isLearningMode
-                            ? Colors.white
-                            : AppColors.ink500,
-                        fontWeight: FontWeight.w600,
-                        fontSize: AppTextSize.bodySm,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  isLearningMode = false;
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  gradient: !isLearningMode
-                      ? const LinearGradient(
-                          colors: [AppColors.gradientStart, AppColors.gradientEnd],
-                        )
-                      : null,
-                  color: !isLearningMode ? null : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.quiz,
-                      color: !isLearningMode
-                          ? Colors.white
-                          : AppColors.ink500,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '퀴즈 모드',
-                      style: TextStyle(
-                        color: !isLearningMode
-                            ? Colors.white
-                            : AppColors.ink500,
-                        fontWeight: FontWeight.w600,
-                        fontSize: AppTextSize.bodySm,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // 카메라 화면 상태. CameraFrame은 상태 판단을 하지 않으므로 여기서 정한다.
   CameraFrameState get _cameraFrameState {
     if (!isCameraOn) return CameraFrameState.off;
@@ -2008,15 +1975,30 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           )
         : null;
 
-    final camera = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildCameraArea(),
-        if (hasTarget) ...[
-          const SizedBox(height: AppSpacing.x3),
-          _buildLearningActionBar(),
-        ],
-      ],
+    // 카메라는 높이 제한(화면 55%) 때문에 열보다 좁아질 수 있다.
+    // 액션바가 카메라 오른쪽 끝에 맞도록 둘을 카메라 폭으로 묶는다.
+    final camera = LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = AppBreakpoints.of(context) == WindowSize.compact;
+        final aspect = compact ? 3 / 4 : 4 / 3;
+        final maxHeight = MediaQuery.sizeOf(context).height * 0.55;
+        final width = constraints.maxWidth.clamp(0.0, maxHeight * aspect);
+        return Center(
+          child: SizedBox(
+            width: width,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildCameraArea(),
+                if (hasTarget) ...[
+                  const SizedBox(height: AppSpacing.x3),
+                  _buildLearningActionBar(),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
 
     if (AppBreakpoints.of(context) == WindowSize.expanded) {
@@ -2558,7 +2540,6 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           : (analysis?['accuracy'] as num?)?.toDouble(),
       feedback: _getFeedbackMessage(analysis?['feedback']),
       isAnalyzing: isCameraOn && isAnalyzing,
-      footer: _buildProgressDisplay(),
     );
   }
 
@@ -2568,10 +2549,39 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     return feedback['message'] ?? '';
   }
 
-  Widget _buildProgressDisplay() {
+  // ---- 레벨 계산 도우미 ----
+
+  // 레벨의 첫 글자 인덱스(learningSequence 기준)
+  int _levelStartIndex(int level) {
+    int start = 0;
+    for (int i = 1; i < level; i++) {
+      start += levelStructure[i]!.length;
+    }
+    return start;
+  }
+
+  // 학습 순서 인덱스가 속한 레벨(1–5). 범위를 벗어나면 마지막 레벨.
+  int _levelOfStep(int step) {
+    int end = 0;
+    for (int level = 1; level <= 5; level++) {
+      end += levelStructure[level]!.length;
+      if (step < end) return level;
+    }
+    return 5;
+  }
+
+  // 레벨 안에서 완료한 글자 수
+  int _completedInLevel(int level, int completedCount) {
+    final size = levelStructure[level]!.length;
+    return (completedCount - _levelStartIndex(level)).clamp(0, size);
+  }
+
+  // ---- 학습 홈(레벨 맵) ----
+
+  Widget _buildLearningHome() {
     return Consumer<AuthProvider>(
       builder: (context, authProvider, child) {
-        // 로그인 상태가 변경되면 진도 다시 불러오기
+        // 로그인 상태가 바뀌면 진도를 다시 불러온다
         if (authProvider.isLoggedIn &&
             userProgress == null &&
             !isLoadingProgress) {
@@ -2580,332 +2590,281 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
           });
         }
 
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border),
-            boxShadow: AppShadows.card,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.trending_up,
-                    color: AppColors.primary600,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '학습 진도',
-                    style: const TextStyle(
-                      fontSize: AppTextSize.body,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.ink900,
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary50,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Text(
-                      'KSL',
-                      style: TextStyle(
-                        fontSize: AppTextSize.caption,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (isLoadingProgress)
-                const Center(child: CircularProgressIndicator(strokeWidth: 2))
-              else if (authProvider.isLoggedIn && userProgress != null) ...[
-                _buildProgressInfo(),
-              ] else ...[
-                _buildDefaultProgress(),
-              ],
+        final completedCount = _calculateCurrentStepFromProgress();
+        final allDone = completedCount >= learningSequence.length;
+        final currentLevel = allDone ? 6 : _levelOfStep(completedCount);
+        final textTheme = Theme.of(context).textTheme;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildLearningSummaryCard(
+              loggedIn: authProvider.isLoggedIn,
+              completedCount: completedCount,
+            ),
+            const SizedBox(height: AppSpacing.x6),
+            Text('레벨', style: textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.x3),
+            for (int level = 1; level <= 5; level++) ...[
+              Builder(builder: (context) {
+                final size = levelStructure[level]!.length;
+                final done = _completedInLevel(level, completedCount);
+                final state = level < currentLevel
+                    ? LevelState.completed
+                    : level == currentLevel
+                        ? LevelState.inProgress
+                        : LevelState.locked;
+                return LevelTile(
+                  level: level,
+                  title: _getLevelDescription(level),
+                  state: state,
+                  progressLabel: '$done/$size',
+                  progress: done / size,
+                  onTap: switch (state) {
+                    // 완료한 레벨은 복습, 진행 중 레벨은 이어서 학습
+                    LevelState.completed => () =>
+                        _enterLesson(reviewLevel: level),
+                    LevelState.inProgress => () => _enterLesson(),
+                    LevelState.locked => null,
+                  },
+                );
+              }),
+              if (level < 5) const SizedBox(height: AppSpacing.x3),
             ],
-          ),
+          ],
         );
       },
     );
   }
 
-  Widget _buildProgressInfo() {
-    final totalScore = userProgress!['total_score'] ?? 0;
-    final completedLessons = userProgress!['completed_lessons'] ?? [];
+  // 학습 홈 상단 요약 카드: "레벨 2 · 18/40 완료" + 주 버튼
+  Widget _buildLearningSummaryCard({
+    required bool loggedIn,
+    required int completedCount,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
 
-    // 새로운 레벨 시스템으로 진도 계산
-    final levelData = _calculateLevelProgress();
-    final level = levelData['level'];
-    final progressPercent = levelData['progress'];
+    if (isLoadingProgress) {
+      return const AppCard(
+        child: SizedBox(
+          height: 120,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
 
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '레벨 $level',
-                    style: const TextStyle(
-                      fontSize: AppTextSize.titleSm,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.ink900,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _getLevelDescription(level),
-                    style: const TextStyle(
-                      fontSize: AppTextSize.caption,
-                      color: AppColors.ink500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '$progressPercent%',
-                  style: const TextStyle(
-                    fontSize: AppTextSize.body,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary600,
-                  ),
-                ),
-                Text(
-                  '총 ${totalScore}점',
-                  style: const TextStyle(
-                    fontSize: AppTextSize.caption,
-                    color: AppColors.ink500,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        // 진도 바
-        Container(
-          height: 6,
-          decoration: BoxDecoration(
-            color: AppColors.bg,
-            borderRadius: BorderRadius.circular(3),
-          ),
-          child: FractionallySizedBox(
-            alignment: Alignment.centerLeft,
-            widthFactor: progressPercent / 100,
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.gradientStart, AppColors.gradientEnd],
-                ),
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Text(
-                  '완료한 레슨: ${completedLessons.length}개',
-                  style: const TextStyle(
-                    fontSize: AppTextSize.caption,
-                    color: AppColors.ink500,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.warningBg,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(
-                      color: AppColors.warningFg.withValues(alpha: 0.3),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.skip_next,
-                        size: 12,
-                        color: AppColors.warningFg,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${_skippedItems.length}',
-                        style: TextStyle(
-                          fontSize: AppTextSize.caption,
-                          color: AppColors.warningFg,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            GestureDetector(
-              onTap: () => _showResetProgressDialog(),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.errorBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: AppColors.errorFg.withValues(alpha: 0.3),
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+    final total = learningSequence.length;
+    final allDone = completedCount >= total;
+    final level = allDone ? 5 : _levelOfStep(completedCount);
+    final totalScore = userProgress?['total_score'] ?? 0;
+
+    final String title;
+    if (allDone) {
+      title = '모든 레벨을 마쳤어요';
+    } else if (completedCount == 0) {
+      title = '학습을 시작해 볼까요?';
+    } else {
+      title = '레벨 $level · $completedCount/$total 완료';
+    }
+
+    final String subtitle = loggedIn
+        ? '총 $totalScore점 · 건너뛴 글자 ${_skippedItems.length}개'
+        : '로그인하면 진행도가 저장돼요';
+
+    final String startLabel;
+    if (allDone) {
+      startLabel = '레벨 1부터 복습하기';
+    } else if (completedCount == 0) {
+      startLabel = '학습 시작하기';
+    } else {
+      startLabel = '이어서 학습하기';
+    }
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.refresh,
-                      size: 12,
-                      color: AppColors.errorFg,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '초기화',
-                      style: const TextStyle(
-                        fontSize: AppTextSize.caption,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.errorFg,
-                      ),
-                    ),
+                    Text(title, style: textTheme.titleMedium),
+                    const SizedBox(height: AppSpacing.x1),
+                    Text(subtitle, style: textTheme.bodySmall),
                   ],
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _buildLevelButtons(),
-      ],
-    );
-  }
-
-  Widget _buildLevelButtons() {
-    final levelData = _calculateLevelProgress();
-    final currentLevel = levelData['level'];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          '레벨별 복습',
-          style: TextStyle(
-            fontSize: AppTextSize.caption,
-            fontWeight: FontWeight.w600,
-            color: AppColors.ink700,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: List.generate(5, (index) {
-            final level = index + 1;
-            final isCompleted = level < currentLevel;
-            final isCurrent = level == currentLevel;
-            final isLocked = level > currentLevel;
-
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: index < 4 ? 6 : 0),
-                child: GestureDetector(
-                  onTap: isCompleted || isCurrent
-                      ? () => _startLevelReview(level)
-                      : null,
-                  child: Container(
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: isCompleted
-                          ? AppColors.successBg
-                          : isCurrent
-                          ? AppColors.primary50
-                          : AppColors.bg,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: isCompleted
-                            ? AppColors.successFg
-                            : isCurrent
-                            ? AppColors.primary600
-                            : AppColors.border,
-                        width: 1,
-                      ),
-                    ),
-                    child: Center(
+              // 진도 초기화는 위험 액션이라 메뉴 안에 두고 확인 다이얼로그를 거친다
+              if (loggedIn)
+                PopupMenuButton<String>(
+                  tooltip: '학습 메뉴',
+                  icon: const Icon(Icons.more_vert_rounded),
+                  onSelected: (value) {
+                    if (value == 'reset') _showResetProgressDialog();
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'reset',
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          if (isCompleted) ...[
-                            Icon(
-                              Icons.check_circle,
-                              size: 12,
-                              color: AppColors.successFg,
-                            ),
-                            const SizedBox(width: 2),
-                          ] else if (isCurrent) ...[
-                            Icon(
-                              Icons.play_circle_filled,
-                              size: 12,
-                              color: AppColors.primary600,
-                            ),
-                            const SizedBox(width: 2),
-                          ] else if (isLocked) ...[
-                            Icon(
-                              Icons.lock,
-                              size: 12,
-                              color: AppColors.ink500,
-                            ),
-                            const SizedBox(width: 2),
-                          ],
+                          Icon(Icons.restart_alt_rounded,
+                              color: AppColors.errorFg),
+                          SizedBox(width: AppSpacing.x2),
                           Text(
-                            '$level',
-                            style: TextStyle(
-                              fontSize: AppTextSize.caption,
-                              fontWeight: FontWeight.w600,
-                              color: isCompleted
-                                  ? AppColors.successFg
-                                  : isCurrent
-                                  ? AppColors.primary600
-                                  : AppColors.ink500,
-                            ),
+                            '진도 초기화',
+                            style: TextStyle(color: AppColors.errorFg),
                           ),
                         ],
                       ),
                     ),
-                  ),
+                  ],
                 ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.x4),
+          ProgressBarLabeled(
+            label: '전체 진행도',
+            value: completedCount / total,
+            valueLabel: '$completedCount/$total',
+          ),
+          const SizedBox(height: AppSpacing.x5),
+          FilledButton.icon(
+            onPressed: () =>
+                allDone ? _enterLesson(reviewLevel: 1) : _enterLesson(),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: Text(startLabel),
+          ),
+          if (!loggedIn) ...[
+            const SizedBox(height: AppSpacing.x2),
+            OutlinedButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const AuthScreen()),
               ),
-            );
-          }),
+              child: const Text('로그인'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---- 레슨 진행 ----
+
+  // 레슨 시작. reviewLevel을 주면 그 레벨 복습, 없으면 이어서 학습.
+  void _enterLesson({int? reviewLevel}) {
+    if (reviewLevel != null) {
+      _startLevelReview(reviewLevel);
+    }
+    setState(() {
+      if (reviewLevel == null) {
+        isReviewMode = false;
+        reviewLevelStep = null;
+      }
+      isLearningMode = true;
+      _inLesson = true;
+      _lastAnalyzedTarget = null;
+      _lessonBanner = null;
+      handAnalysis = null;
+    });
+    _startLearningSession();
+
+    // 현재 학습 문자가 시퀀스 사인이면 분석 시작
+    final currentChar = getCurrentLearningCharacter();
+    if (RecognitionService.isSequenceSign(currentChar)) {
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted && _inLesson) _startSequenceAnalysis(currentChar);
+      });
+    }
+  }
+
+  // 레슨 닫기: 카메라와 분석을 멈추고 레벨 맵으로 돌아간다.
+  void _exitLesson() {
+    if (isCameraOn) _toggleCamera();
+    _stopSequenceAnalysis();
+    _lessonBannerTimer?.cancel();
+    setState(() {
+      _inLesson = false;
+      isReviewMode = false;
+      reviewLevelStep = null;
+      _lessonBanner = null;
+      handAnalysis = null;
+    });
+  }
+
+  // 한 글자 완료: 화면 안 배너 + 진동(SnackBar 대신)
+  void _showLessonBanner(String message) {
+    if (!mounted) return;
+    AppHaptics.forStatus(AppStatus.success);
+    _lessonBannerTimer?.cancel();
+    setState(() => _lessonBanner = message);
+    _lessonBannerTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _lessonBanner = null);
+    });
+  }
+
+  Widget _buildLessonView() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildLessonProgressBar(),
+        const SizedBox(height: AppSpacing.x4),
+        AnimatedSize(
+          duration: AppMotion.of(context, AppMotion.normal),
+          curve: AppMotion.curve,
+          child: AnimatedSwitcher(
+            duration: AppMotion.of(context, AppMotion.normal),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween(begin: 0.96, end: 1.0).animate(animation),
+                child: child,
+              ),
+            ),
+            child: _lessonBanner == null
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    key: ValueKey(_lessonBanner),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.x4),
+                    child: StatusBanner(
+                      status: AppStatus.success,
+                      title: '정답이에요',
+                      message: _lessonBanner!,
+                    ),
+                  ),
+          ),
+        ),
+        _buildLearningSession(),
+      ],
+    );
+  }
+
+  // 레슨 상단: 닫기 + "레벨 2 · 3/8" 진행 바
+  Widget _buildLessonProgressBar() {
+    final step = isReviewMode && reviewLevelStep != null
+        ? reviewLevelStep!
+        : _calculateCurrentStepFromProgress();
+    final level = _levelOfStep(step.clamp(0, learningSequence.length - 1));
+    final size = levelStructure[level]!.length;
+    final done = (step - _levelStartIndex(level)).clamp(0, size);
+
+    return Row(
+      children: [
+        IconButton(
+          onPressed: _exitLesson,
+          tooltip: '레슨 닫기',
+          icon: const Icon(Icons.close_rounded),
+        ),
+        const SizedBox(width: AppSpacing.x2),
+        Expanded(
+          child: ProgressBarLabeled(
+            label: isReviewMode ? '레벨 $level 복습' : '레벨 $level',
+            value: done / size,
+            valueLabel: '$done/$size',
+          ),
         ),
       ],
     );
@@ -2913,226 +2872,164 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   void _startLevelReview(int level) {
     // 해당 레벨의 첫 번째 문자로 이동
-    int startIndex = 0;
-    for (int i = 1; i < level; i++) {
-      startIndex += levelStructure[i]!.length;
-    }
-
     setState(() {
       isReviewMode = true;
-      reviewLevelStep = startIndex;
+      reviewLevelStep = _levelStartIndex(level);
       isLearningMode = true; // 학습 모드도 활성화
     });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(Icons.school, color: Colors.white, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              '레벨 $level 복습을 시작합니다! ${learningSequence[startIndex]}부터 시작해요.',
-            ),
-          ],
-        ),
-        backgroundColor: AppColors.primary600,
-        duration: const Duration(seconds: 3),
-      ),
-    );
   }
 
-  // 모든 레벨 완료 축하 다이얼로그
+  // 모든 레벨 완료 축하
   void _showAllLevelsCompletedDialog() {
-    showDialog(
+    _showLevelCompleteSheet(5, allDone: true);
+  }
+
+  // 레벨 완료 축하 시트(accent 배지, 점수, 다음 레벨 버튼)
+  Future<void> _showLevelCompleteSheet(
+    int level, {
+    bool allDone = false,
+    bool review = false,
+  }) async {
+    if (!mounted || _levelSheetOpen) return;
+    _levelSheetOpen = true;
+    AppHaptics.forStatus(AppStatus.success);
+
+    final nextLevel = (allDone || review || level >= 5) ? null : level + 1;
+    final totalScore = userProgress?['total_score'] ?? 0;
+
+    final String title;
+    final String message;
+    if (allDone) {
+      title = '모든 레벨을 마쳤어요';
+      message =
+          '자음과 모음 ${learningSequence.length}개를 모두 익혔어요. 이제 퀴즈로 실력을 확인해 보세요.';
+    } else if (review) {
+      title = '레벨 $level 복습 완료';
+      message = '${_getLevelDescription(level)}을 다시 한 번 익혔어요.';
+    } else {
+      title = '레벨 $level 완료';
+      message = '${_getLevelDescription(level)}을 모두 익혔어요.';
+    }
+
+    final action = await showModalBottomSheet<String>(
       context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          content: Container(
-            width: 300,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 축하 아이콘
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: AppColors.successBg,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.celebration,
-                    size: 40,
-                    color: AppColors.successFg,
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 축하 메시지
-                const Text(
-                  '🎉 축하합니다! 🎉',
-                  style: TextStyle(
-                    fontSize: AppTextSize.title,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink900,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-
-                const Text(
-                  '모든 레벨의 학습을\n완료하였습니다!!',
-                  style: TextStyle(
-                    fontSize: AppTextSize.titleSm,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.ink700,
-                    height: 1.4,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-
-                // 완료 통계
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.bg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppColors.border,
-                      width: 1,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.x6,
+              0,
+              AppSpacing.x6,
+              AppSpacing.x6,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 80,
+                        height: 80,
+                        decoration: const BoxDecoration(
+                          color: AppColors.accent500,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          allDone
+                              ? Icons.emoji_events_rounded
+                              : Icons.military_tech_rounded,
+                          size: 44,
+                          color: AppColors.ink900,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            '완료한 문자:',
-                            style: TextStyle(
-                              fontSize: AppTextSize.bodySm,
-                              color: AppColors.ink500,
-                            ),
-                          ),
-                          Text(
-                            '40개 (100%)',
-                            style: const TextStyle(
-                              fontSize: AppTextSize.bodySm,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.successFg,
-                            ),
-                          ),
-                        ],
+                    const SizedBox(height: AppSpacing.x4),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: textTheme.headlineSmall,
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            '완료한 레벨:',
-                            style: TextStyle(
-                              fontSize: AppTextSize.bodySm,
-                              color: AppColors.ink500,
-                            ),
+                    ),
+                    const SizedBox(height: AppSpacing.x2),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.x4),
+                    Center(
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: AppColors.accent100,
+                          borderRadius: AppRadius.pillAll,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.x4,
+                            vertical: AppSpacing.x2,
                           ),
-                          Text(
-                            '5/5 레벨',
-                            style: const TextStyle(
-                              fontSize: AppTextSize.bodySm,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.successFg,
-                            ),
+                          child: Text(
+                            '총 점수 $totalScore점',
+                            style: textTheme.labelLarge
+                                ?.copyWith(color: AppColors.accent700),
                           ),
-                        ],
+                        ),
                       ),
+                    ),
+                    const SizedBox(height: AppSpacing.x6),
+                    if (nextLevel != null) ...[
+                      FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext, 'next'),
+                        child: Text('레벨 $nextLevel 시작하기'),
+                      ),
+                      const SizedBox(height: AppSpacing.x2),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 복습 안내 메시지
-                const Text(
-                  '이제 모든 레벨을\n복습해 보실 수 있습니다!',
-                  style: TextStyle(
-                    fontSize: AppTextSize.body,
-                    color: AppColors.ink700,
-                    height: 1.4,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-
-                // 확인 버튼
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.successFg,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    if (allDone) ...[
+                      FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext, 'quiz'),
+                        child: const Text('퀴즈 풀러 가기'),
                       ),
-                      elevation: 0,
-                    ),
-                    child: const Text(
-                      '복습하러 가기',
-                      style: TextStyle(
-                        fontSize: AppTextSize.body,
-                        fontWeight: FontWeight.w600,
+                      const SizedBox(height: AppSpacing.x2),
+                    ],
+                    if (nextLevel != null || allDone)
+                      TextButton(
+                        onPressed: () => Navigator.pop(sheetContext, 'map'),
+                        child: const Text('레벨 맵으로'),
+                      )
+                    else
+                      FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext, 'map'),
+                        child: const Text('레벨 맵으로'),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
       },
     );
-  }
 
-  Widget _buildDefaultProgress() {
-    return Column(
-      children: [
-        Row(
-          children: [
-            const Icon(Icons.school, color: AppColors.ink500, size: 24),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '학습을 시작해보세요!',
-                    style: TextStyle(
-                      fontSize: AppTextSize.bodySm,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.ink700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '로그인하면 진도를 확인할 수 있습니다',
-                    style: const TextStyle(
-                      fontSize: AppTextSize.caption,
-                      color: AppColors.ink500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+    _levelSheetOpen = false;
+    if (!mounted) return;
+    switch (action) {
+      case 'quiz':
+        if (_inLesson) _exitLesson();
+        _selectQuizTab();
+      case 'map':
+        if (_inLesson) _exitLesson();
+      default:
+        // 'next' 또는 시트를 그냥 닫음: 레슨을 이어 간다(다음 글자가 다음 레벨의 첫 글자)
+        break;
+    }
   }
 
   String _getLevelDescription(int level) {
@@ -3948,12 +3845,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       isLearningComplete = false;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('진도가 초기화되었습니다'),
-        backgroundColor: AppColors.successFg,
-      ),
-    );
+    AppFeedback.success(context, '진도를 초기화했어요');
   }
 
   // 스킵된 항목 관리를 위한 정적 메서드
