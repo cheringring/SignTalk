@@ -3,7 +3,16 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'state_views.dart';
 
-enum CameraFrameState { off, loading, live, permissionDenied, serverUnreachable }
+enum CameraFrameState {
+  off,
+  loading,
+  live,
+  permissionDenied,
+  serverUnreachable,
+
+  /// 기기에서 카메라를 찾지 못했거나 초기화에 실패했다.
+  unavailable,
+}
 
 /// 카메라 영상 영역의 틀. 상태별 화면을 한곳에서 그린다.
 ///
@@ -13,6 +22,7 @@ enum CameraFrameState { off, loading, live, permissionDenied, serverUnreachable 
 ///   [overlay]를 얹는다
 /// - permissionDenied: 오류 상태 + "설정 열기"
 /// - serverUnreachable: 오류 상태 + "다시 시도"
+/// - unavailable: 오류 상태 + "다시 시도"
 ///
 /// 상태 판단과 카메라 초기화는 하지 않는다. 호출하는 쪽이 상태와 콜백을 넘긴다.
 class CameraFrame extends StatelessWidget {
@@ -132,7 +142,88 @@ class CameraFrame extends StatelessWidget {
           actionLabel: '다시 시도',
           onAction: onRetry,
         );
+      case CameraFrameState.unavailable:
+        return ErrorState(
+          icon: Icons.videocam_off_outlined,
+          title: '카메라를 쓸 수 없어요',
+          message: '다른 앱이 카메라를 쓰고 있지 않은지 확인한 뒤 다시 시도해 주세요',
+          actionLabel: '다시 시도',
+          onAction: onRetry,
+        );
     }
+  }
+}
+
+/// live 상태의 영상 위 오버레이. [CameraFrame.overlay]에 넘긴다.
+///
+/// - 왼쪽 위: 연결 상태 칩("● 실시간")과 손 감지 칩
+/// - 오른쪽 위: 카메라 끄기 버튼(48px, tooltip)
+///
+/// 서버 스트림은 백엔드가 영상 하단에 글자를 찍으므로 하단은 비워 둔다.
+class CameraLiveOverlay extends StatelessWidget {
+  const CameraLiveOverlay({
+    super.key,
+    this.connectionLabel = '실시간',
+    this.handDetected,
+    this.onTurnOff,
+  });
+
+  final String connectionLabel;
+
+  /// 손 감지 여부. null이면 칩을 숨긴다(분석 결과가 아직 없을 때).
+  final bool? handDetected;
+  final VoidCallback? onTurnOff;
+
+  @override
+  Widget build(BuildContext context) {
+    const edge = AppSpacing.x3;
+    return Stack(
+      children: [
+        Positioned(
+          top: edge,
+          left: edge,
+          // 오른쪽 버튼과 겹치지 않게 비운다.
+          right: edge + AppSizes.minTouch + AppSpacing.x2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CameraChip(
+                label: connectionLabel,
+                dotColor: AppColors.successFg,
+              ),
+              if (handDetected != null) ...[
+                const SizedBox(height: AppSpacing.x2),
+                CameraChip(
+                  label: handDetected! ? '손이 보여요' : '손을 화면 안에 넣어 주세요',
+                  icon: handDetected!
+                      ? Icons.check_rounded
+                      : Icons.back_hand_outlined,
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (onTurnOff != null)
+          Positioned(
+            top: edge,
+            right: edge,
+            child: Material(
+              color: AppColors.cameraScrim,
+              shape: const CircleBorder(),
+              child: IconButton(
+                onPressed: onTurnOff,
+                tooltip: '카메라 끄기',
+                icon: const Icon(Icons.videocam_off_rounded),
+                color: Colors.white,
+                constraints: const BoxConstraints.tightFor(
+                  width: AppSizes.minTouch,
+                  height: AppSizes.minTouch,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -203,7 +294,9 @@ class _CornerGuidePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const inset = 24.0;
+    // 위쪽은 오버레이 칩 두 줄(연결·손 감지)과 끄기 버튼 아래에서 시작한다.
+    const side = 32.0;
+    const top = 104.0;
     const length = 32.0;
     final paint = Paint()
       ..color = Colors.white.withValues(alpha: 0.7)
@@ -211,10 +304,16 @@ class _CornerGuidePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
 
-    const l = inset;
-    const t = inset;
-    final r = size.width - inset;
-    final b = size.height - inset;
+    // 프레임이 너무 낮으면(가이드가 뒤집힐 만큼) 그리지 않는다.
+    if (size.height < top + side + length * 2 ||
+        size.width < side * 2 + length * 2) {
+      return;
+    }
+
+    const l = side;
+    const t = top;
+    final r = size.width - side;
+    final b = size.height - side;
 
     final path = Path()
       // 왼쪽 위

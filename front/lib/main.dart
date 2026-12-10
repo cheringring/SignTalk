@@ -121,6 +121,11 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
   List<CameraDescription>? _cameras;
   bool _isCameraInitialized = false;
 
+  // 카메라 화면(CameraFrame) 상태 판단용
+  bool _cameraPermissionDenied = false; // 디바이스 카메라 권한 거부
+  bool _deviceCameraFailed = false; // 카메라 없음·초기화 실패
+  bool _streamUnreachable = false; // 서버 스트림 URL을 하나도 찾지 못함
+
   // 인식 결과 관련 상태
   String currentRecognition = '';
   String recognitionString = '';
@@ -632,11 +637,19 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
 
   // 디바이스 카메라 초기화 (최적화)
   Future<void> _initializeDeviceCamera() async {
+    if (mounted) {
+      setState(() {
+        _cameraPermissionDenied = false;
+        _deviceCameraFailed = false;
+      });
+    }
+
     try {
       // 카메라 권한 요청
       final status = await Permission.camera.request();
       if (!status.isGranted) {
         print('❌ 카메라 권한이 거부되었습니다');
+        if (mounted) setState(() => _cameraPermissionDenied = true);
         return;
       }
 
@@ -645,6 +658,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
         _cameras = await availableCameras();
         if (_cameras == null || _cameras!.isEmpty) {
           print('❌ 사용 가능한 카메라가 없습니다');
+          if (mounted) setState(() => _deviceCameraFailed = true);
           return;
         }
       }
@@ -683,6 +697,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       if (mounted) {
         setState(() {
           _isCameraInitialized = false;
+          _deviceCameraFailed = true;
         });
       }
     }
@@ -1451,12 +1466,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       const SizedBox(height: 16),
 
                       // Camera area (카메라 아래에)
-                      Container(
-                        height: 200,
-                        width: double.infinity,
-                        margin: const EdgeInsets.symmetric(horizontal: 0),
-                        child: _buildCameraArea(),
-                      ),
+                      _buildCameraArea(),
 
                       const SizedBox(height: 16),
 
@@ -1556,17 +1566,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
                       ),
                     ] else if (isLearningMode) ...[
                       // Learning mode content (학습모드)
-                      Container(
-                        height: 200,
-                        width: double.infinity,
-                        margin: const EdgeInsets.symmetric(horizontal: 0),
-                        child: _buildCameraArea(),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // Recognition result area
-                      _buildRecognitionArea(),
+                      _buildLearningSession(),
                     ] else ...[
                       // Quiz mode content
                       _buildQuizModeContent(),
@@ -1914,303 +1914,157 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     );
   }
 
+  // 카메라 화면 상태. CameraFrame은 상태 판단을 하지 않으므로 여기서 정한다.
+  CameraFrameState get _cameraFrameState {
+    if (!isCameraOn) return CameraFrameState.off;
+    if (useDeviceCamera) {
+      if (_cameraPermissionDenied) return CameraFrameState.permissionDenied;
+      if (_deviceCameraFailed) return CameraFrameState.unavailable;
+      if (!_isCameraInitialized || _cameraController == null) {
+        return CameraFrameState.loading;
+      }
+      return CameraFrameState.live;
+    }
+    if (workingStreamUrl.isNotEmpty) return CameraFrameState.live;
+    if (_streamUnreachable) return CameraFrameState.serverUnreachable;
+    return CameraFrameState.loading;
+  }
+
+  // 카메라 영역(히어로). 세로 화면은 3:4, 넓은 화면은 4:3이고
+  // 화면 높이의 55%를 넘지 않는다. 영상은 비율을 유지한다(contain + 레터박스).
   Widget _buildCameraArea() {
-    return Container(
-      width: double.infinity,
-      height: double.infinity,
-      decoration: BoxDecoration(
-        color: AppColors.bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
-      child: isCameraOn
-          ? (useDeviceCamera
-                ? _buildDeviceCameraStream()
-                : _buildCameraStream())
-          : _buildCameraOffState(),
-    );
-  }
+    final state = _cameraFrameState;
+    final compact = AppBreakpoints.of(context) == WindowSize.compact;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.55;
 
-  // 디바이스 카메라 스트림 위젯
-  Widget _buildDeviceCameraStream() {
-    if (!_isCameraInitialized || _cameraController == null) {
-      return Container(
-        color: AppColors.bg,
-        child: const Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary600),
-              ),
-              SizedBox(height: 16),
-              Text(
-                '디바이스 카메라 초기화 중...',
-                style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.bodySm),
-              ),
-            ],
-          ),
-        ),
-      );
+    Widget? video;
+    if (state == CameraFrameState.live) {
+      video = useDeviceCamera
+          ? CameraPreview(_cameraController!)
+          : MjpegView(
+              uri: workingStreamUrl,
+              fit: BoxFit.contain,
+              width: double.infinity,
+              height: double.infinity,
+            );
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: Stack(
-        children: [
-          // 카메라 프리뷰
-          SizedBox(
-            width: double.infinity,
-            height: double.infinity,
-            child: CameraPreview(_cameraController!),
-          ),
+    // 손 감지 칩은 학습 중 분석 결과가 있을 때만 보인다.
+    final handDetected = isLearningMode && !isQuizStarted
+        ? (handAnalysis?['hand_detected'] as bool?)
+        : null;
 
-          // 상태 표시 오버레이
-          Positioned(
-            top: 12,
-            left: 12,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.cameraScrim,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.successFg,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Text(
-                    '디바이스 카메라',
-                    style: TextStyle(color: Colors.white, fontSize: AppTextSize.caption),
-                  ),
-                ],
-              ),
-            ),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Align(
+        heightFactor: 1,
+        child: CameraFrame(
+          state: state,
+          aspectRatio: compact ? 3 / 4 : 4 / 3,
+          loadingMessage: useDeviceCamera
+              ? '카메라를 준비하고 있어요'
+              : '인식 서버에 연결하고 있어요',
+          onTurnOn: _toggleCamera,
+          onRetry: _retryCamera,
+          onOpenSettings: openAppSettings,
+          overlay: CameraLiveOverlay(
+            handDetected: handDetected,
+            onTurnOff: _toggleCamera,
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCameraStream() {
-    // 작동하는 URL이 없으면 로딩 표시
-    if (workingStreamUrl.isEmpty) {
-      return Container(
-        color: AppColors.bg,
-        child: const Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary600),
-              ),
-              SizedBox(height: 16),
-              Text(
-                '서버 연결 중...',
-                style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.bodySm),
-              ),
-            ],
-          ),
+          child: video,
         ),
-      );
-    }
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: Stack(
-        children: [
-          // MJPEG 스트림 뷰어
-          MjpegView(
-            uri: workingStreamUrl,
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: double.infinity,
-          ),
-          // 학습 모드일 때 학습 이미지 표시 (왼쪽 상단)
-          if (isLearningMode && getCurrentLearningCharacter() != '완료')
-            Positioned(
-              top: 8,
-              left: 8,
-              child: Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.primary600, width: 2),
-                  boxShadow: AppShadows.card,
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset(
-                    getCurrentLearningImagePath(),
-                    fit: BoxFit.cover,
-                    width: double.infinity,
-                    height: double.infinity,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        color: AppColors.border,
-                        child: const Icon(
-                          Icons.image_not_supported,
-                          color: AppColors.ink500,
-                          size: 20,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-
-          // 컨트롤 버튼들
-          Positioned(
-            top: 8,
-            right: 8,
-            child: Row(
-              children: [
-                // KSL 표시 (고정)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.cameraScrim,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Text(
-                    'KSL',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: AppTextSize.caption,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // 카메라 끄기 버튼
-                GestureDetector(
-                  onTap: _toggleCamera,
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.cameraScrim,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Icon(
-                      Icons.close,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 하단 버튼들 (스킵 + 다음 문제)
-          Positioned(
-            bottom: 16,
-            right: 16,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 학습모드일 때만 스킵 버튼 표시
-                if (isLearningMode && getCurrentLearningCharacter() != '완료')
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.warningFg,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: AppShadows.card,
-                    ),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () {
-                          _handleSkipLearning();
-                        },
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.skip_next,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                '스킵',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: AppTextSize.bodySm,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
 
-  Widget _buildCameraOffState() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+  // 오류 상태의 "다시 시도". 기존 초기화 함수를 다시 부른다.
+  Future<void> _retryCamera() async {
+    if (useDeviceCamera) {
+      // 초기화에 실패한 컨트롤러는 버리고 새로 만든다.
+      if (!_isCameraInitialized && _cameraController != null) {
+        await _cameraController!.dispose();
+        _cameraController = null;
+      }
+      await _initializeDeviceCamera();
+      if (_isCameraInitialized && isCameraOn) {
+        _startDeviceCameraRecognition();
+      }
+    } else {
+      await _findWorkingStreamUrl();
+    }
+  }
+
+  // 학습 화면: 목표 카드 → 카메라 → 액션바 → 인식 결과.
+  // 넓은 화면(≥840)에서는 왼쪽 60%에 카메라, 오른쪽에 목표·결과를 둔다.
+  Widget _buildLearningSession() {
+    final target = getCurrentLearningCharacter();
+    final hasTarget = target != '완료';
+
+    final targetCard = hasTarget
+        ? TargetCard(
+            glyph: target,
+            imagePath: getCurrentLearningImagePath(),
+            isSequence: RecognitionService.isSequenceSign(target),
+          )
+        : null;
+
+    final camera = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Icon(
-          Icons.camera_alt_outlined,
-          size: 48,
-          color: AppColors.ink500,
-        ),
-        const SizedBox(height: 12),
-        const Text(
-          '카메라가 꺼져있습니다',
-          style: TextStyle(fontSize: AppTextSize.bodySm, color: AppColors.ink500),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${currentLanguage.toUpperCase()} 수어 인식 모드',
-          style: const TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
-        ),
-        const SizedBox(height: 20),
-        // 카메라 켜기 버튼
-        ElevatedButton.icon(
-          onPressed: _toggleCamera,
-          icon: const Icon(Icons.camera_alt, color: Colors.white, size: 18),
-          label: Text(
-            isCameraOn ? '카메라 끄기' : '카메라 켜기',
-            style: const TextStyle(color: Colors.white, fontSize: AppTextSize.bodySm),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.ink900,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+        _buildCameraArea(),
+        if (hasTarget) ...[
+          const SizedBox(height: AppSpacing.x3),
+          _buildLearningActionBar(),
+        ],
+      ],
+    );
+
+    if (AppBreakpoints.of(context) == WindowSize.expanded) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: 3, child: camera),
+          const SizedBox(width: AppSpacing.x6),
+          Expanded(
+            flex: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (targetCard != null) ...[
+                  targetCard,
+                  const SizedBox(height: AppSpacing.x4),
+                ],
+                _buildRecognitionArea(),
+              ],
             ),
           ),
-        ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (targetCard != null) ...[
+          targetCard,
+          const SizedBox(height: AppSpacing.x4),
+        ],
+        camera,
+        const SizedBox(height: AppSpacing.x4),
+        _buildRecognitionArea(),
       ],
+    );
+  }
+
+  // 카메라 아래 액션바. 건너뛰기는 보조 버튼(48px)이다.
+  Widget _buildLearningActionBar() {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: OutlinedButton.icon(
+        onPressed: _handleSkipLearning,
+        icon: const Icon(Icons.skip_next_rounded),
+        label: const Text('건너뛰기'),
+      ),
     );
   }
 
@@ -2245,6 +2099,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
       // 카메라를 끄 때 (카메라는 dispose하지 않고 재사용)
       setState(() {
         isCameraOn = false;
+        _streamUnreachable = false;
       });
       _stopRecognitionPolling();
       workingStreamUrl = '';
@@ -2359,6 +2214,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     }
 
     print('🔄 서버 스트림 URL 검색 중...');
+    if (mounted) setState(() => _streamUnreachable = false);
 
     List<String> serverUrls = [
       'http://127.0.0.1:5002', // USB 디버깅 (ADB 포트 포워딩)
@@ -2375,6 +2231,8 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
             .timeout(const Duration(seconds: 2)); // 타임아웃 단축
 
         if (response.statusCode == 200) {
+          // 찾는 동안 카메라를 껐으면 결과를 버린다.
+          if (!mounted || !isCameraOn) return;
           setState(() {
             workingStreamUrl = testUrl;
           });
@@ -2388,6 +2246,7 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     }
 
     print('❌ 모든 서버 URL 연결 실패');
+    if (mounted && isCameraOn) setState(() => _streamUnreachable = true);
   }
 
   // 인식 결과 폴링 시작 (간격 최적화)
@@ -2666,303 +2525,41 @@ class _SignTalkHomePageState extends State<SignTalkHomePage> {
     _startTimer();
   }
 
+  // 인식 결과 영역. 값만 골라 RecognitionPanel에 넘긴다.
   Widget _buildRecognitionArea() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: AppShadows.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text(
-                '현재 인식 결과',
-                style: TextStyle(
-                  fontSize: AppTextSize.titleSm,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.ink900,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  recognitionString.length > 0
-                      ? '${recognitionString.length}개'
-                      : '0개',
-                  style: const TextStyle(
-                    fontSize: AppTextSize.caption,
-                    color: AppColors.ink500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            width: double.infinity,
-            height: 120,
-            decoration: BoxDecoration(
-              color: AppColors.bg,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: isLearningMode
-                ? _buildLearningModeRecognition()
-                : _buildNormalRecognition(),
-          ),
-          const SizedBox(height: 16),
-          _buildProgressDisplay(),
-        ],
-      ),
-    );
-  }
+    final target = isLearningMode ? getCurrentLearningCharacter() : null;
+    final hasTarget = target != null && target != '완료';
 
-  // 학습 모드 인식 결과 (2분할)
-  Widget _buildLearningModeRecognition() {
-    return Row(
-      children: [
-        // 왼쪽: KSL 인식 결과
-        Expanded(
-          flex: 1,
-          child: Container(
-            height: double.infinity,
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (currentRecognition.isNotEmpty) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [AppColors.gradientStart, AppColors.gradientEnd],
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          currentRecognition,
-                          style: const TextStyle(
-                            fontSize: AppTextSize.title,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'KSL 인식',
-                          style: TextStyle(fontSize: AppTextSize.caption, color: Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
-                ] else ...[
-                  const Icon(
-                    Icons.timeline,
-                    size: 24,
-                    color: AppColors.ink500,
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '인식 중...',
-                    style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.caption),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        // 구분선
-        Container(
-          width: 1,
-          height: double.infinity,
-          margin: const EdgeInsets.symmetric(vertical: 8),
-          color: AppColors.border,
-        ),
-        // 오른쪽: 손모양 분석 결과
-        Expanded(
-          flex: 1,
-          child: Container(
-            height: double.infinity,
-            padding: const EdgeInsets.all(8),
-            child: _buildHandAnalysisResult(),
-          ),
-        ),
-      ],
-    );
-  }
+    final RecognitionStatus status;
+    if (!isCameraOn) {
+      status = RecognitionStatus.idle;
+    } else if (currentRecognition.isEmpty) {
+      status = RecognitionStatus.recognizing;
+    } else if (!hasTarget) {
+      status = RecognitionStatus.recognized;
+    } else if (currentRecognition == target) {
+      status = RecognitionStatus.match;
+    } else {
+      status = RecognitionStatus.mismatch;
+    }
 
-  // 일반 모드 인식 결과 (기존)
-  Widget _buildNormalRecognition() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (currentRecognition.isNotEmpty) ...[
-          // 인식된 결과 표시
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.gradientStart, AppColors.gradientEnd],
-              ),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  currentRecognition,
-                  style: const TextStyle(
-                    fontSize: AppTextSize.headline,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'KSL 인식 결과',
-                  style: TextStyle(fontSize: AppTextSize.caption, color: Colors.white),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (recognitionString.isNotEmpty)
-            Text(
-              '전체: $recognitionString',
-              style: const TextStyle(fontSize: AppTextSize.bodySm, color: AppColors.ink700),
-            ),
-        ] else ...[
-          // 기본 상태
-          const Icon(Icons.timeline, size: 32, color: AppColors.ink500),
-          const SizedBox(height: 8),
-          Text(
-            isCameraOn ? '수어를 인식 중입니다...' : '카메라를 켜주세요',
-            style: const TextStyle(color: AppColors.ink500, fontSize: AppTextSize.bodySm),
-          ),
-          const Text(
-            '카메라 앞에서 수어를 보여주세요',
-            style: TextStyle(color: AppColors.ink500, fontSize: AppTextSize.caption),
-          ),
-        ],
-      ],
-    );
-  }
+    // 카메라가 꺼져 있으면 지난 분석 결과는 보이지 않는다.
+    final analysis = isCameraOn ? handAnalysis : null;
+    final isCollecting = analysis?['collecting'] == true;
+    final bufferSize = (analysis?['buffer_size'] as num?)?.toInt() ?? 0;
 
-  // 손모양 분석 결과 표시
-  Widget _buildHandAnalysisResult() {
-    // 시퀀스 수집 중인지 확인
-    final isCollecting = handAnalysis?['collecting'] == true;
-    final bufferSize = handAnalysis?['buffer_size'] ?? 0;
-    
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (isAnalyzing) ...[
-          const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '분석 중...',
-            style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
-          ),
-        ] else if (isCollecting) ...[
-          // 시퀀스 수집 진행률 표시
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                width: 32,
-                height: 32,
-                child: CircularProgressIndicator(
-                  value: bufferSize / 5.0,
-                  strokeWidth: 3,
-                  backgroundColor: AppColors.border,
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary600),
-                ),
-              ),
-              Text(
-                '$bufferSize',
-                style: const TextStyle(
-                  fontSize: AppTextSize.caption,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primary600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '동작 수집 중',
-            style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.primary600),
-            textAlign: TextAlign.center,
-          ),
-          Text(
-            '$bufferSize/5 프레임',
-            style: const TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
-          ),
-        ] else if (handAnalysis != null) ...[
-          // 정확도 표시
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: _getAccuracyColor(
-                handAnalysis!['accuracy'] ?? 0,
-              ).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '${handAnalysis!['accuracy']?.toStringAsFixed(1) ?? '0'}%',
-              style: TextStyle(
-                fontSize: AppTextSize.body,
-                fontWeight: FontWeight.bold,
-                color: _getAccuracyColor(handAnalysis!['accuracy'] ?? 0),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _getFeedbackMessage(handAnalysis!['feedback']),
-            style: const TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ] else ...[
-          const Icon(
-            Icons.analytics_outlined,
-            size: 20,
-            color: AppColors.ink500,
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '분석 대기',
-            style: TextStyle(fontSize: AppTextSize.caption, color: AppColors.ink500),
-          ),
-        ],
-      ],
+    return RecognitionPanel(
+      status: status,
+      recognized: currentRecognition,
+      target: hasTarget ? target : null,
+      collectedFrames: isCollecting ? bufferSize : null,
+      accuracy: isCollecting
+          ? null
+          : (analysis?['accuracy'] as num?)?.toDouble(),
+      feedback: _getFeedbackMessage(analysis?['feedback']),
+      isAnalyzing: isCameraOn && isAnalyzing,
+      footer: _buildProgressDisplay(),
     );
-  }
-
-  // 정확도에 따른 색상 반환
-  Color _getAccuracyColor(double accuracy) {
-    if (accuracy >= 90) return AppColors.successFg; // 초록
-    if (accuracy >= 80) return AppColors.primary600; // 파랑
-    if (accuracy >= 70) return AppColors.warningFg; // 주황
-    return AppColors.errorFg; // 빨강
   }
 
   // 피드백 메시지 반환

@@ -2,7 +2,7 @@
 
 > 작성일 2026-12-09. 문서의 줄 번호(예: `main.dart:1458`)는 커밋 `b4a89c4` 기준이며, 코드를 고치면 달라진다.
 >
-> 진행 상황: **1–3단계 완료**(토큰·테마, 공통 위젯, 하드코딩 치환, 2026-12-09). 다음은 4단계(카메라 인식 화면). Flutter 3.35.7(lockfile과 같은 계열)로 `flutter analyze` 결과 새 코드의 문제는 0건이고, `flutter test test/widgets` 7건이 통과했다. Before 스크린샷은 생략하기로 했다(2026-12-09 결정). 원래 UI가 필요하면 커밋 `b4a89c4`(태그 `ui-before`)를 체크아웃한다.
+> 진행 상황: **1–4단계 완료**(토큰·테마, 공통 위젯, 하드코딩 치환 2026-12-09, 카메라 인식 화면 2026-12-10). 다음은 5단계(학습 화면 + 내비게이션). Flutter 3.35.7(lockfile과 같은 계열)로 `flutter analyze` 결과 오류 0건(원래 있던 warning 2건만 남음)이고, `flutter test` 36건이 모두 통과했다. Before 스크린샷은 생략하기로 했다(2026-12-09 결정). 원래 UI가 필요하면 커밋 `b4a89c4`(태그 `ui-before`)를 체크아웃한다.
 
 ## Context
 - 대상: `front/` (Flutter). 백엔드 `myproject/`(Flask)는 수정하지 않는다.
@@ -245,7 +245,16 @@
      - 통계 카드의 범주 색 6종(파랑·남색·보라·초록·주황·빨강)이 primary600/700·accent700·상태색으로 모였다. 상태색이 상태가 아닌 범주 구분에 쓰이는 곳이 있어, 6·7단계 카드 재구성 때 정리한다.
      - main.dart와 auth_screen.dart는 원래 `dart format` 형식이 아니라 포맷하지 않았다. 그래서 일부 줄이 80자를 넘는다. 마이페이지는 원래 포맷돼 있어 포맷을 적용했다.
      - 스모크 테스트는 textScale 1.0만 본다. 2.0은 8단계에서 본다.
-4. **카메라 인식 화면** (1.5일): `_buildCameraArea` 계열(1965–2275)과 `_buildRecognitionArea`(2729–3032)를 `widgets/camera_frame.dart` 등으로 옮긴다. 상태는 파라미터로 받는다. 에러·빈 상태를 연결한다.
+4. **카메라 인식 화면** (1.5일) — ✅ 완료(2026-12-10, 실제 카메라 영상으로는 아직 확인하지 않음)
+   - 카메라 영역: 고정 200px을 없애고 `CameraFrame` 히어로로 바꿨다. 폭 600 미만은 3:4, 그 이상은 4:3이고, 화면 높이의 55%를 넘지 않는다. 영상은 비율을 유지한다(MJPEG `BoxFit.contain`, CameraPreview는 자체 비율). 학습·퀴즈가 같은 `_buildCameraArea()`를 쓴다.
+   - 상태 연결: `_cameraFrameState`가 off / loading / live / permissionDenied / serverUnreachable / unavailable을 정한다. 플래그 3개(`_cameraPermissionDenied`, `_deviceCameraFailed`, `_streamUnreachable`)를 새로 두었다. 서버 URL을 하나도 찾지 못하면 스피너 대신 "연결할 수 없어요 + 다시 시도"가 나온다. 권한 거부는 "설정 열기"(`openAppSettings`)로 이어진다. 카메라 초기화 실패용 상태 `unavailable`을 `CameraFrame`에 추가했다. "다시 시도"는 기존 초기화 함수(`_findWorkingStreamUrl`, `_initializeDeviceCamera`)를 다시 부른다.
+   - 영상 위 오버레이(`CameraLiveOverlay`): 왼쪽 위에 "● 실시간" 칩과 손 감지 칩(`hand_detected`, 학습 중 분석 결과가 있을 때만), 오른쪽 위에 카메라 끄기 버튼(48px, tooltip)을 둔다. 하단은 백엔드 `putText` 자리라 비워 둔다. KSL 칩은 뺐다(언어가 KSL 고정이라 정보가 없다).
+   - 목표 카드(`TargetCard`): glyph 96 + 참고 이미지 128px 카드 + 동적 자모 "움직이는 수어" 배지. 80×80 오버레이를 대신하고, 디바이스 카메라 경로에서도 보인다.
+   - 결과 패널(`RecognitionPanel`): 인식 중 / 정확해요(✓) / 조금 더 정확하게(!) / 인식했어요(목표 없음) + 손 모양 정확도 막대(`ProgressBarLabeled`) + 피드백 14pt + "동작 수집 중 n/5" 링(48px). 진행도(`_buildProgressDisplay`)는 패널 아래에 그대로 붙였다. `_buildLearningModeRecognition`·`_buildNormalRecognition`·`_buildHandAnalysisResult`·`_getAccuracyColor`는 지웠다.
+   - 학습 화면 순서: 목표 카드 → 카메라 → 액션바("건너뛰기" 보조 버튼) → 결과 패널. 폭 840 이상은 왼쪽 60% 카메라, 오른쪽에 목표 카드·결과 패널(8단계 예정분 중 학습 화면만 먼저 했다).
+   - 계획과 다른 점: 카메라 끄기를 하단 액션바가 아니라 영상 오른쪽 위에 두었다. 퀴즈의 중단·스킵 줄은 6단계에서 바꾸므로, 두 화면이 같은 위치의 끄기 버튼을 쓰게 하려는 것이다.
+   - 테스트: `test/widgets/camera_screen_widgets_test.dart` 8건(대비·터치·라벨 가이드라인 3건, 위젯 동작 5건). 화면 스모크 테스트 21건도 통과했다.
+   - 남은 것: 스트림이 열린 뒤 서버가 끊기면 여전히 `MjpegView`의 기본 화면이 나온다(끊김 감지는 하지 않음). 조명 팁 칩은 넣지 않았다.
 5. **학습 화면 + 내비게이션** (1.5일): NavigationBar/Rail, 레벨 맵, 레슨 진행 바, 완료 시트.
 6. **퀴즈·결과** (1일): JamoChip, TimerRing, 피드백 배너, 문구 수정.
 7. **스플래시·인증·마이페이지** (1일).
